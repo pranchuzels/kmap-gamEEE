@@ -103,7 +103,9 @@ WSGI_APPLICATION = 'backend.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / os.getenv("KMAP_SQLITE_PATH", "db.sqlite3"),
+        # The server already mounts BASE_DIR. Keep live scores in an ignored
+        # directory so updating this submodule does not replace the database.
+        'NAME': BASE_DIR / os.getenv("KMAP_SQLITE_PATH", ".kmap-data/db.sqlite3"),
         # SQLite has no SELECT FOR UPDATE. Acquire its write lock before
         # reading a ranked run inside an atomic block.
         'OPTIONS': {'transaction_mode': 'IMMEDIATE'},
@@ -111,6 +113,7 @@ DATABASES = {
 }
 
 database_url = os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
+USE_DEFAULT_SQLITE = not database_url and "KMAP_SQLITE_PATH" not in os.environ
 
 if database_url:
     DATABASES["default"] = dj_database_url.parse(

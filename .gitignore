@@ -8,7 +8,10 @@ frontend/node_modules
 
 backend/test*.py
 backend/env
-backend/local.sqlite3*
+backend/.kmap-data/
+*.sqlite3
+*.sqlite3-*
+*.sqlite3.*
 backend/kmap/__pycache__
 .env
 

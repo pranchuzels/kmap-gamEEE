@@ -15,6 +15,17 @@ def main():
             "available on your PYTHONPATH environment variable? Did you "
             "forget to activate a virtual environment?"
         ) from exc
+    command = sys.argv[1:2]
+    if command == ["runserver"] and ("--noreload" in sys.argv or os.environ.get("RUN_MAIN") == "true"):
+        # Run in the serving process, including after an in-place code update.
+        # The autoreloader's parent must never race the child to migrate.
+        from start_server import prepare_database
+        prepare_database()
+    elif command == ["migrate"]:
+        # A release that already runs migrate must import the old scores first.
+        from start_server import initialize_default_database
+        initialize_default_database()
+
     execute_from_command_line(sys.argv)
 
 

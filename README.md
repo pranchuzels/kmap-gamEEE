@@ -71,7 +71,13 @@ Practice starts without a username. Daily and Time Attack require a leaderboard 
 
 ## Deployment and API changes
 
-Deploy both applications together. Back up the database and run `python manage.py migrate` against the target database before serving the new backend. Migration `0006_ranked_sessions` adds two tables and retains the existing leaderboards. Use a shared, persistent database across workers. Set the same private `SECRET_KEY` on all backend workers. With no configured key, Django uses a temporary key and restarting the process invalidates active practice tokens.
+The existing Compose setup can receive an in-place submodule update without changing Docker settings or running a manual migration. Once the server loads the new code, Django's `runserver` applies pending migrations before serving requests. The parent repository or its deployment automation still controls when the submodule updates.
+
+On first startup with default SQLite settings, the app takes a verified snapshot of the server's actual `backend/db.sqlite3`. It keeps the original unchanged, saves a backup at `backend/.kmap-data/before-upgrade.sqlite3`, and runs the game on `backend/.kmap-data/db.sqlite3`. Future starts reuse that working copy. Both new files are ignored by Git. Keep the original tracked file unchanged for servers that have yet to upgrade.
+
+**Preserve the backend directory across deployments.** A fresh clone, a forced reset of the original database before the transfer, or cleanup of ignored files can lose scores. The on-host snapshot only contains the scores at the time of transfer. Keep regular backups of the working database separately. Explicit `KMAP_SQLITE_PATH`, `DATABASE_URL` and `POSTGRES_URL` settings continue to select their own database without importing the original.
+
+Migration `0006_ranked_sessions` adds two tables and retains the existing leaderboards. Set the same private `SECRET_KEY` on all backend workers. With no configured key, Django uses a temporary key and restarting the process invalidates active practice tokens.
 
 The Compose file targets an existing Traefik installation with an external `proxy` network. It uses the campus path and internal service ports. The local instructions above work without Docker. `KMAP_API_TARGET` changes the development proxy destination. `VITE_API_BASE_URL` overrides browser routing, including the separate Vercel backend.
 
