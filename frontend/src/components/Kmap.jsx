@@ -1,282 +1,190 @@
-import React from 'react'
+import { useRef, useState } from 'react'
+import { cellNumber } from '../game'
+import { bitOrder, groupingsFor } from '../grouping'
+import { groupAtCell, groupPieces, neighbor, selectRectangle } from './kmapGeometry'
+import './Kmap.css'
 
-const Kmap = ({dont_cares, form, num_var, terms, groupings, globalState, showGroupings = true, cellValues, onToggleCell, forceGroupings = false, disableCells = false}) => {
+const grayLabels = bits => bits === 1 ? ['0', '1'] : ['00', '01', '11', '10']
 
-    const sizeMap = {
-        5: "grid grid-cols-2 gap-4",
-        6: "grid grid-cols-[8%_92%] grid-rows-[8%_92%] gap-2 sm:gap-4"
-    }
-
-    const sizeMapa = {
-        5: "col-span-2 inline-grid grid-cols-2 grid-rows-1 gap-4",
-        6: "inline-grid grid-cols-2 grid-rows-2 gap-4"
-    }
-
-    const generateMatrix = {
-        2: "grid-cols-3 grid-rows-3",
-        3: "grid-cols-5 grid-rows-3",
-        4: "grid-cols-5 grid-cols-5"
-    }
-
-    const generateOuterColumn = {
-        2: "col-span-3",
-        3: "col-span-5",
-        4: "col-span-5"
-    }
-
-    const generateInnerOuterColumn = {
-        2: "grid-cols-3",
-        3: "grid-cols-5",
-        4: "grid-cols-5",
-    }
-
-    const generateOuterRow = {
-        2: "row-span-2",
-        3: "row-span-2",
-        4: "row-span-4"
-    }
-
-    const generateInnerOuterRow = {
-        2: "grid-rows-2",
-        3: "grid-rows-2",
-        4: "grid-rows-4",
-    }
-
-    const generateIExpandMatrix = {
-        2: "col-span-2 row-span-2",
-        3: "col-span-4 row-span-2",
-        4: "col-span-4 row-span-4"
-    }
-
-    const generateInnerMatrix = {
-        2: "grid-cols-2 grid-rows-2",
-        3: "grid-cols-4 grid-rows-2",
-        4: "grid-cols-4 grid-rows-4"
-    }
-
-    const varPrint = {
-        2: "B\\A",
-        3: "C\\AB",
-        4: "CD\\AB",
-        5: "DE\\BC",
-        6: "EF\\CD"
-    }
-
-    const borderOpts = {
-        0: [""],
-        1: ["border-l-0", "border-r-0"],
-        2: ["border-t-0", "border-b-0"],
-        3: ["border-b-0 border-r-0", "border-b-0 border-l-0", "border-t-0 border-r-0","border-t-0 border-l-0"],
-    }
-
-    const rowCount = (num_var === 4 || num_var === 5 || num_var === 6) ? 4 : 2;
-    const colCount = num_var === 2 ? 2 : 4;
-
-    const twos = ["0", "1"];
-    const fours = ["00", "01", "11", "10"];
-
-    const outerColumns = [varPrint[num_var]].concat((num_var == 3 || num_var == 4 || num_var == 5 || num_var == 6) ? fours : twos);
-    const outerRows = (num_var == 2 || num_var == 3) ? twos : fours;
-
-    // Responsive cell sizes based on num_var and viewport
-    const cellSizeClass = num_var >= 5
-        ? "text-sm sm:text-base md:text-lg"
-        : num_var === 4
-            ? "text-base sm:text-xl md:text-2xl"
-            : "text-xl sm:text-2xl md:text-3xl";
-
-    const headerCellSizeClass = num_var >= 5
-        ? "text-xs sm:text-sm md:text-base"
-        : num_var === 4
-            ? "text-sm sm:text-lg md:text-xl"
-            : "text-base sm:text-xl md:text-2xl";
-
-    const generateValueMatrix = ( dont_cares, form, num_var, terms, offset = 0 ) => {
-        const components = [];
-        const newForm = [];
-        const newDontCares = [];
-        const mainVal = form === "min" ? "1" : "0";
-        const otherVal = form === "min" ? "0" : "1";
-
-        for (const term of terms){
-            const binaryTerm = (term % 16).toString(2).padStart(Math.min(num_var, 4), '0');
-            const daRows = binaryTerm.substring(0, rowCount / 2);
-            const daColumns = binaryTerm.substring(rowCount/2, rowCount/2 + colCount/2);
-            const indexRow = outerRows.indexOf(daRows);
-            const indexCol = outerColumns.slice(1,).indexOf(daColumns);
-            newForm.push((indexRow * (colCount) + indexCol))
-        }
-
-        for (const term of dont_cares){
-            const binaryTerm = (term % 16).toString(2).padStart(Math.min(num_var, 4), '0');
-            const daRows = binaryTerm.substring(0, rowCount / 2);
-            const daColumns = binaryTerm.substring(rowCount/2, rowCount/2 + colCount/2);
-            const indexRow = outerRows.indexOf(daRows);
-            const indexCol = outerColumns.slice(1,).indexOf(daColumns);
-            newDontCares.push((indexRow * (colCount) + indexCol))
-        }
-
-        for (let i = 0; i < Math.min(2 ** num_var, 16); i++) {
-            const absoluteIndex = offset + i;
-            let val;
-            if (cellValues && typeof cellValues[absoluteIndex] !== "undefined") {
-                const v = cellValues[absoluteIndex];
-                val = v === "x" ? "x" : v === 1 ? "1" : "0";
-            } else {
-                val = newDontCares.includes(i) ? "x" : newForm.includes(i) ? mainVal : otherVal;
-            }
-
-            components.push(
-            <div 
-                key={i} 
-                className={`border-2 border-slate-600 aspect-square bg-slate-800/50 backdrop-blur-sm rounded-md sm:rounded-lg flex justify-center items-center shadow-lg hover:bg-slate-700/50 hover:border-slate-500 transition-all duration-200 ${onToggleCell ? "cursor-pointer select-none" : ""} ${disableCells ? "pointer-events-none opacity-80" : ""}`}
-                onClick={onToggleCell && !disableCells ? () => onToggleCell(absoluteIndex) : undefined}
-            >
-                <span className={`font-bold ${cellSizeClass} ${val === "1" ? "text-cyan-300" : val === "0" ? "text-slate-300" : "text-amber-100"}`}>
-                    {val}
-                </span>
-            </div>
-            );
-        }
-
-        return components;
-    };
-
-    const renderGroups = (groupings) => {
-        if (!groupings || !showGroupings) return null;
-
-        return groupings.map((group, i) => {
-            const colors = [
-                "59,130,246",
-                "239,68,68",
-                "245,158,11",
-                "45,212,191",
-                "168,85,247",
-                "16,185,129",
-                "249,115,22",
-                "14,165,233",
-                "236,72,153",
-                "251,191,36",
-                "34,197,94",
-                "132,204,22",
-            ];
-
-            const color = colors[group[0] % colors.length];
-            return (
-            <div
-                key={i}
-                className={`border-[3px] rounded-xl ${borderOpts[group[1]][group[2]]}`}
-                style={{
-                    backgroundColor: `rgba(${color}, 0.15)`,
-                    borderColor: `rgb(${color})`,
-                    gridColumnStart: group[4] + 1,
-                    gridRowStart: group[3] + 1,
-                    gridColumnEnd: `span ${group[6]}`,
-                    gridRowEnd: `span ${group[5]}`,
-                    boxShadow: `0 0 20px rgba(${color}, 0.3), inset 0 0 20px rgba(${color}, 0.1)`
-                }}
-            />)
-        })
-    }
-
-   const renderWholeMatrix = () => {
-        const matrices = [];
-        const layerCount = (num_var === 6 ? 4 : num_var === 5 ? 2 : 1);
-
-        for (let layeridx = 0; layeridx < layerCount; layeridx++) {
-            matrices.push(
-                <div key={layeridx} className={`grid ${generateMatrix[num_var] ?? generateMatrix[4]} w-auto h-auto gap-2 sm:gap-3`}>
-                    <div className={`${generateOuterColumn[num_var] ?? generateOuterColumn[4]}`}>
-                        <div className={`grid ${generateInnerOuterColumn[num_var] ?? generateInnerOuterColumn[4]} gap-2 sm:gap-3 h-full w-full`}>
-                            {outerColumns.map((vale, idx) => (
-                                <div 
-                                    key={idx} 
-                                    className={`border-2 border-cyan-500/40 aspect-square bg-gradient-to-br from-cyan-900/30 to-blue-900/30 backdrop-blur rounded-md sm:rounded-lg flex justify-center items-center font-bold text-cyan-300 shadow-lg shadow-cyan-500/20 ${headerCellSizeClass}`}
-                                >
-                                    {vale}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                    <div className={`${generateOuterRow[num_var] ?? generateOuterRow[4]}`}>
-                        <div className={`grid ${generateInnerOuterRow[num_var] ?? generateInnerOuterRow[4]} gap-2 sm:gap-3 h-full w-full`}>
-                            {outerRows.map((vale, idx) => (
-                                <div 
-                                    key={idx} 
-                                    className={`border-2 border-cyan-500/40 aspect-square bg-gradient-to-br from-cyan-900/30 to-blue-900/30 backdrop-blur rounded-md sm:rounded-lg flex justify-center items-center font-bold text-cyan-300 shadow-lg shadow-cyan-500/20 ${headerCellSizeClass}`}
-                                >
-                                    {vale}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                    <div className={`${generateIExpandMatrix[num_var] ?? generateIExpandMatrix[4]}`}>
-                        <div className={`grid relative ${generateInnerMatrix[num_var] ?? generateInnerMatrix[4]} h-full w-full gap-2 sm:gap-3`}>
-                            {generateValueMatrix(
-                                dont_cares.filter(value => value >= (16 * layeridx) && value < (16 * layeridx + 16)),
-                                form,
-                                num_var,
-                                terms.filter(value => value >= (16 * layeridx) && value < (16 * layeridx + 16)),
-                                16 * layeridx
-                            )}
-                            { showGroupings && (globalState === 'show' || forceGroupings) &&
-                            <div className={`absolute inset-0 pointer-events-none grid ${generateInnerMatrix[num_var] ?? generateInnerMatrix[4]} gap-2 sm:gap-3`}>
-                                {renderGroups(groupings.filter(group => group[7] === layeridx))}
-                            </div>
-                            }
-                        </div>
-                    </div>
-                </div>
-            );
-        }
-
-        return matrices;
-    };
-
-    return (
-        <div className="px-4 sm:px-8 py-6 sm:py-8 transition-all duration-150">
-            <div className={`${sizeMap[num_var] ?? ""}`}>
-                {(num_var == 6) &&
-                <>
-                    <div className='flex items-center justify-center text-sm sm:text-base md:text-lg font-bold text-cyan-300 bg-slate-800/60 backdrop-blur rounded-xl shadow-lg border-2 border-cyan-500/30 p-2 sm:p-3'>
-                        B\A
-                    </div>
-                    <div className='bg-slate-800/60 backdrop-blur rounded-xl shadow-lg border-2 border-slate-700/50'>
-                        <div className='grid grid-cols-2 justify-items-center gap-2 sm:gap-4 p-1 sm:p-2'>
-                            <div className='text-sm sm:text-base md:text-xl font-bold text-cyan-300 bg-cyan-900/30 px-3 sm:px-6 py-1 sm:py-2 rounded-lg border-2 border-cyan-500/40 shadow-lg shadow-cyan-500/20'>
-                                0
-                            </div>
-                            <div className='text-sm sm:text-base md:text-xl font-bold text-cyan-300 bg-cyan-900/30 px-3 sm:px-6 py-1 sm:py-2 rounded-lg border-2 border-cyan-500/40 shadow-lg shadow-cyan-500/20'>
-                                1
-                            </div>
-                        </div>
-                    </div>
-                    <div className='grid grid-rows-2 gap-2 sm:gap-4 items-center bg-slate-800/60 backdrop-blur rounded-xl shadow-lg border-2 border-slate-700/50'>
-                        <div className='text-sm sm:text-base md:text-xl font-bold text-cyan-300 bg-cyan-900/30 px-2 sm:px-4 py-2 sm:py-3 rounded-lg border-2 border-cyan-500/40 flex items-center justify-center shadow-lg shadow-cyan-500/20'>
-                            0
-                        </div>
-                        <div className='text-sm sm:text-base md:text-xl font-bold text-cyan-300 bg-cyan-900/30 px-2 sm:px-4 py-2 sm:py-3 rounded-lg border-2 border-cyan-500/40 flex items-center justify-center shadow-lg shadow-cyan-500/20'>
-                            1
-                        </div>
-                    </div>
-                </>
-                }
-                {(num_var == 5) &&
-                <>
-                    <div className='flex items-center justify-center text-lg sm:text-xl md:text-2xl font-bold text-cyan-300 bg-gradient-to-r from-cyan-900/40 to-blue-900/40 backdrop-blur rounded-xl shadow-lg border-2 border-cyan-500/30 p-2 sm:p-4'>
-                        A=0
-                    </div>
-                    <div className='flex items-center justify-center text-lg sm:text-xl md:text-2xl font-bold text-cyan-300 bg-gradient-to-r from-blue-900/40 to-cyan-900/40 backdrop-blur rounded-xl shadow-lg border-2 border-cyan-500/30 p-2 sm:p-4'>
-                        A=1
-                    </div>
-                </>
-                }
-                <div className={`${sizeMapa[num_var] ?? ""}`}>
-                    {renderWholeMatrix()}
-                </div>
-            </div>
-        </div>
-    )
+function Outlines({ pieces, inspection, submitted }) {
+  const Outline = inspection ? 'button' : 'div'
+  const active = inspection?.active
+  return (
+    <div className="km-outlines" aria-hidden={!inspection} data-submitted={submitted}>
+      {pieces.map(({ group, first, order, row, col, bottom, right, open, lane }, index) => (
+        <Outline key={index} className="km-outline" data-group={group} data-open={open}
+          type={inspection ? 'button' : undefined}
+          tabIndex={inspection && !first ? -1 : undefined}
+          aria-label={inspection ? `${submitted ? 'Your group' : 'Group'} for ${inspection.groups[group].term}` : undefined}
+          {...inspection?.buttonProps(group)}
+          data-focus={active == null ? undefined : active === group ? 'active' : 'muted'}
+          style={{
+            order,
+            gridArea: `${row + 1} / ${col + 1} / ${bottom + 1} / ${right + 1}`,
+            '--km-color': inspection?.color(group) ?? `var(--group-${group % 8})`,
+            '--km-inset': `${(lane % 4) * 3}px`,
+          }}
+        />
+      ))}
+    </div>
+  )
 }
 
-export default Kmap
+export default function Kmap({
+  num_var: size, form, terms = [], dont_cares: xs = [], cellValues, onToggleCell,
+  groupings = [], inspection, comparison, selected = [], onSelect, missing = [], extra = [],
+}) {
+  const drag = useRef(null)
+  const [preview, setPreview] = useState(null)
+  const [focus, setFocus] = useState({})
+  const drawing = Boolean(onSelect)
+  const interactive = drawing || Boolean(onToggleCell)
+  const Cell = interactive ? 'button' : 'div'
+  const axes = bitOrder[size]
+  const columns = axes.slice(size === 2 ? -1 : -2)
+  const rows = axes.slice(Math.max(0, size - 4), -columns.length)
+  const xLabels = grayLabels(columns.length)
+  const yLabels = grayLabels(rows.length)
+  const layers = Math.ceil(2 ** size / 16)
+  const target = form === 'min' ? 1 : 0
+  const marked = drawing && preview ? preview : selected
+  // Draw just the inspected submission, even if the answer contains many
+  // repeated terms. Keep its original index for pinning and the term color.
+  const compared = comparison?.groups[comparison.active]
+  const submitted = compared ? groupingsFor({ q_num_var: size }, [compared])
+    .map(([, ...geometry]) => [comparison.active, ...geometry]) : []
+
+  function start(event, position) {
+    if (!event.isPrimary || event.button !== 0 || drag.current) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = { id: event.pointerId, first: position, last: position }
+    setPreview(selectRectangle(selected, position, position, size))
+  }
+
+  function cancel() {
+    drag.current = null
+    setPreview(null)
+  }
+
+  function move(event) {
+    const current = drag.current
+    if (!current || current.id !== event.pointerId) return
+    // Pointer capture keeps touch drags alive across gaps and layers, so
+    // find the cell under the pointer independently of the event target.
+    const hit = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-pos]')
+    if (hit && event.currentTarget.contains(hit)) {
+      const position = Number(hit.dataset.pos)
+      if (position !== current.last) {
+        current.last = position
+        setPreview(selectRectangle(selected, current.first, current.last, size))
+      }
+    }
+    if (event.type === 'pointerup') {
+      cancel()
+      if (hit || current.first !== current.last) {
+        onSelect?.(selectRectangle(selected, current.first, current.last, size))
+      }
+    }
+  }
+
+  function navigate(event) {
+    if (event.key === 'Escape' && drag.current) {
+      cancel()
+      return
+    }
+    if (event.target.dataset.pos === undefined) return
+    const position = Number(event.target.dataset.pos)
+    const next = neighbor(position, event.key, size)
+    if (next == null) return
+    event.preventDefault()
+    event.currentTarget.querySelector(`[data-pos="${next}"]`)?.focus()
+  }
+
+  function layerView(_, layer) {
+    const caption = [...axes.slice(0, Math.max(0, size - 4))].map((letter, i) =>
+      `${letter} = ${(layer >> (size - 5 - i)) & 1}`
+    ).join(' · ')
+    const pieces = groupPieces(groupings, layer, inspection?.pinned)
+    const cells = Array.from({ length: Math.min(16, 2 ** size) }, (_, index) => {
+      const position = layer * 16 + index
+      const term = cellNumber(position, size)
+      const raw = cellValues?.[position] ?? (xs.includes(term) ? 'x' : terms.includes(term) ? target : 1 - target)
+      const value = raw === 'x' ? 'X' : raw
+      const row = Math.floor(index / xLabels.length)
+      const col = index % xLabels.length
+      const groups = pieces.filter(p => p.row <= row && row < p.bottom && p.col <= col && col < p.right)
+      const hovered = groupAtCell(groups)
+      const error = missing.includes(term) ? 'missing' : extra.includes(term) ? 'extra' : undefined
+      const chosen = marked.includes(term)
+      const description = [
+        `${rows} ${yLabels[row]}`, `${columns} ${xLabels[col]}`, caption, error,
+        ...groups.map(p => `group ${p.group + 1}`),
+      ].filter(Boolean).join(', ')
+      const controls = interactive ? {
+        type: 'button',
+        ...(hovered !== undefined && inspection?.hoverProps(hovered)),
+        tabIndex: index === (focus[layer] ?? 0) % Math.min(16, 2 ** size) ? 0 : -1,
+        onFocus: () => setFocus(previous => ({ ...previous, [layer]: index })),
+        'aria-pressed': drawing ? chosen : undefined,
+        onPointerDown: drawing ? event => start(event, position) : undefined,
+        onClick: event => {
+          if (!drawing) onToggleCell(position)
+          // Pointer input already committed on release. Native keyboard
+          // activation and assistive technology clicks have no click count.
+          else if (!event.detail) onSelect(selectRectangle(selected, position, position, size))
+        },
+      } : { role: 'img' }
+
+      return (
+        <Cell key={term} {...controls}
+          className="km-cell" data-cell={term} data-pos={position}
+          data-kind={value === 'X' ? 'x' : value === target ? 'target' : 'other'}
+          data-chosen={chosen || undefined} data-error={error}
+          aria-label={`Cell ${term}, value ${value}`} aria-description={description}>
+          <span className="km-number">{term}</span>
+          <span className="km-value">{value}</span>
+          {(error || chosen) && (
+            <span className="km-flag" aria-hidden="true">
+              {error === 'missing' ? '+' : error === 'extra' ? '−' : '✓'}
+            </span>
+          )}
+        </Cell>
+      )
+    })
+
+    return (
+      <div key={layer} className="km-layer" role="group"
+        aria-label={`${caption ? caption + ', ' : ''}rows ${rows}, columns ${columns}`}>
+        {caption && <div className="km-caption">{caption}</div>}
+        <div className="km-axes">
+          <div className="km-corner" aria-hidden="true">
+            <svg viewBox="0 0 50 40" preserveAspectRatio="none">
+              <path d="M2 2 L48 38" stroke="currentColor" strokeWidth="1.5"/>
+            </svg>
+            <span>{columns}</span><span>{rows}</span>
+          </div>
+          <div className="km-x" aria-hidden="true">{xLabels.map(x => <span key={x}>{x}</span>)}</div>
+          <div className="km-y" aria-hidden="true">{yLabels.map(y => <span key={y}>{y}</span>)}</div>
+          <div className="km-cells">
+            {cells}
+            {submitted.length > 0 && (
+              <Outlines submitted pieces={groupPieces(submitted, layer)} inspection={comparison}/>
+            )}
+            <Outlines pieces={pieces} inspection={inspection} />
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="km-board" data-drawing={drawing || undefined} data-dragging={preview !== null || undefined} data-size={size}
+      onKeyDown={interactive ? navigate : undefined}
+      onPointerMove={move} onPointerUp={move} onPointerCancel={cancel} onLostPointerCapture={cancel}>
+      <div className="km-layers" data-multi={layers > 1 || undefined}
+        style={{ '--km-columns': xLabels.length, '--km-rows': yLabels.length }}>
+        {Array.from({ length: layers }, layerView)}
+      </div>
+    </div>
+  )
+}

@@ -1,5 +1,6 @@
+import uuid
+
 from django.db import models
-from django.utils import timezone
 
 class User(models.Model):
     username = models.CharField(max_length=50)
@@ -65,3 +66,33 @@ class TimeAttackResult(models.Model):
 
     def __str__(self):
         return f"{self.username} - {self.get_difficulty_display()} - {self.questions_solved} solved"
+
+
+class DailyAttempt(models.Model):
+    """The UUID is a private resume token. Public leaderboard rows never expose it."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    daily_challenge = models.ForeignKey(DailyChallenge, on_delete=models.CASCADE)
+    username = models.CharField(max_length=50)
+    username_key = models.CharField(max_length=50)
+    start_id = models.UUIDField(null=True)
+    time_started = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["daily_challenge", "username_key"], name="one_daily_start_per_name"
+            )
+        ]
+
+
+class TimeAttackRun(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    username = models.CharField(max_length=50)
+    difficulty = models.IntegerField(choices=TimeAttackResult.DIFFICULTY_CHOICES)
+    expires_at = models.DateTimeField()
+    question = models.JSONField()
+    questions_solved = models.PositiveIntegerField(default=0)
+    failed = models.BooleanField(default=False)
+    finished_at = models.DateTimeField(null=True)
+    result = models.OneToOneField(TimeAttackResult, on_delete=models.SET_NULL, null=True)

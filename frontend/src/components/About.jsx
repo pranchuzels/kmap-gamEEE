@@ -1,54 +1,70 @@
-import React from 'react'
+import Icon from './Icon'
 
-const About = ({ onBack }) => {
+export default function About({ onBack }) {
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-6">
-      <div className="w-full max-w-2xl p-8 md:p-10 rounded-3xl border-2 border-cyan-500/30 bg-slate-900/60 backdrop-blur-xl shadow-2xl">
-        <div className="flex items-start justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-3xl md:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-blue-300">
-              About K-Map GamEEE
-            </h1>
-            <p className="text-slate-400 mt-2">
-              Git gud at solving donuts!
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="px-4 py-2 rounded-lg border border-slate-500 text-slate-200 hover:bg-slate-800/60 transition"
-          >
-            Back
-          </button>
-        </div>
-
-        <div className="space-y-4 text-slate-300">
-          <div>
-            <div className="text-sm uppercase tracking-wide text-cyan-300">Contributors</div>
-            <ul className="mt-2 space-y-1">
-              <li>Adelson Chua — The Dreamer</li>
-              <li>Lawrence Quizon — The Mastermind</li>
-              <p>The world builders:</p>
-              <li>Francois Abedejos — Pioneering Developer</li>
-              <li>Shaira Rodriguez — Feature developer (Expansion pack 1)</li>
-              <li>Isaac Sy — Feature developer (Expansion pack 2)</li>
-            </ul>
-          </div>
-
-          <div>
-            <div className="text-sm uppercase tracking-wide text-cyan-300">Purpose</div>
-            <p className="mt-2">
-              While K-map solvers are already present online, question generators are hard to find. K-map GamEEE allows EEE students to practice their Boolean minimization skills while flexing their knowledge in our game leaderboards!
-            </p>
-          </div>
-
-          <div className="text-sm text-slate-400">
-           Please Provide Feedback!
-          </div>
-        </div>
+    <div className="about-page">
+      <div className="row between home-link">
+        <button className="secondary compact" onClick={onBack}>
+          <Icon name="back" size={17}/> Back to Home
+        </button>
+        <a href="https://github.com/pranchuzels/kmap-gamEEE" target="_blank" rel="noopener noreferrer">
+          View on GitHub <Icon name="external" size={16}/>
+        </a>
       </div>
+      <article className="panel about">
+        <h1>About K-Map GamEEE</h1>
+        <blockquote>
+          “While K-map solvers are already present online, question generators are hard to find.{' '}
+          <span className="game-name">K-map GamEEE</span> allows EEE students to practice their Boolean minimization skills while
+          flexing their knowledge in our game leaderboards!”
+        </blockquote>
+
+        <section>
+          <h2>Our story</h2>
+          <dl className="about-story">
+            <div>
+              <dt>Early 2025</dt>
+              <dd>
+                <strong>Adelson</strong> and <strong>Lawrence</strong> wanted a simulator
+                that would give EEE 143 students a fresh K-map each time they finished one.
+                When they couldn’t find one they liked, they came up with <span className="game-name">K-Map GamEEE</span>.{' '}
+                <strong>Francois</strong>, then a student assistant, built the first version.
+              </dd>
+            </div>
+            <div>
+              <dt>By early 2026</dt>
+              <dd>
+                Student assistants <strong>Shaira</strong> and <strong>Isaac</strong> had
+                expanded the game to five- and six-variable maps. They also added a tutorial mode,
+                timed challenges, and leaderboards.
+              </dd>
+            </div>
+            <div>
+              <dt>Today</dt>
+              <dd>
+                <strong>Adelson</strong> and <strong>Francois</strong> maintain <span className="game-name">K-Map GamEEE</span>.
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section>
+          <h2>Original Credits</h2>
+          <ul className="about-credits">
+            <li><strong>Adelson Chua</strong> — The Dreamer</li>
+            <li><strong>Lawrence Quizon</strong> — The Mastermind</li>
+            <li><strong>Francois Abedejos</strong> — Pioneering Developer</li>
+            <li><strong>Shaira Rodriguez</strong> — Feature developer (Expansion pack 1)</li>
+            <li><strong>Isaac Sy</strong> — Feature developer (Expansion pack 2)</li>
+          </ul>
+        </section>
+
+        <footer>
+          <p>Development is ongoing, and feedback is appreciated!</p>
+          <p><em>Dedicated to the crazy ones, the ones who see things differently.</em></p>
+          <p>From EEEI, UP Diliman for EEE 143 students</p>
+        </footer>
+      </article>
     </div>
   )
 }
-
-export default About

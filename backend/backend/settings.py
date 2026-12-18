@@ -13,6 +13,7 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 from pathlib import Path
 import os
 import dj_database_url
+from django.core.management.utils import get_random_secret_key
 
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -23,7 +24,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/5.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv("SECRET_KEY", "testtestestet")
+# Single-process development can use a temporary key. Deployed workers
+# need a shared SECRET_KEY so practice questions survive a worker change.
+SECRET_KEY = os.getenv("SECRET_KEY") or get_random_secret_key()
 
 
 # SECURITY WARNING: don't run with debug turned on in production!
@@ -33,7 +36,7 @@ ALLOWED_HOSTS = [
     host.strip()
     for host in os.getenv(
         "ALLOWED_HOSTS",
-        "127.0.0.1,localhost,kmap-gameee-backend.vercel.app,digital.eee.upd.edu.ph",
+        "127.0.0.1,localhost,kmap-gameee-backend.vercel.app,digital.eee.upd.edu.ph,kmap-game-server",
     ).split(",")
     if host.strip()
 ]
@@ -100,7 +103,10 @@ WSGI_APPLICATION = 'backend.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': BASE_DIR / os.getenv("KMAP_SQLITE_PATH", "db.sqlite3"),
+        # SQLite has no SELECT FOR UPDATE. Acquire its write lock before
+        # reading a ranked run inside an atomic block.
+        'OPTIONS': {'transaction_mode': 'IMMEDIATE'},
     }
 }
 

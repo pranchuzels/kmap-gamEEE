@@ -16,15 +16,18 @@ services:
       - "traefik.http.routers.kmapgameee-client.rule=PathPrefix(`/kmapgameee`)"
       - "traefik.http.routers.kmapgameee-client.entrypoints=web"
       - "traefik.http.services.kmapgameee-client.loadbalancer.server.port=5183"
-    command: ["npm", "run", "dev"]
+    environment:
+      KMAP_API_TARGET: http://kmap-game-server:8000
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
   kmap-game-server:
     restart: unless-stopped
+    environment:
+      - SECRET_KEY
     build:
       context: ./backend
       dockerfile: Dockerfile
     volumes:
       - ./backend:/app/server
-      - ./exercises:/app/exercises
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server.rule=PathPrefix(`/kmapgameee/api`)"

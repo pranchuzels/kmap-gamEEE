@@ -1,0 +1,227 @@
+.km-board {
+  width: 100%;
+  min-width: 0;
+  container: kmap / inline-size;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.km-layers {
+  --km-gap: clamp(4px, 1.4cqi, 7px);
+  --km-axis: clamp(36px, 10cqi, 50px);
+  --km-digit: clamp(22px, 6.8cqi, 34px);
+  --km-index: clamp(10px, 2.5cqi, 12px);
+  --km-radius: clamp(6px, 2cqi, 10px);
+  display: grid;
+  max-width: 490px;
+  margin-inline: auto;
+  gap: 22px;
+}
+
+.km-board[data-size="2"] .km-layers {
+  max-width: 340px;
+  --km-digit: clamp(30px, 9cqi, 44px);
+}
+
+.km-layers[data-multi] { max-width: 345px; }
+
+@container kmap (min-width: 475px) {
+  .km-layers[data-multi] {
+    --km-gap: 4px;
+    --km-axis: clamp(34px, 6.7cqi, 42px);
+    --km-digit: clamp(18px, 3.7cqi, 24px);
+    --km-index: clamp(9px, 1.8cqi, 11px);
+    --km-radius: 7px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(14px, 3cqi, 22px);
+    max-width: 645px;
+  }
+}
+
+.km-layer { min-width: 0; }
+.km-caption {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  margin-bottom: 6px;
+}
+.km-caption::before, .km-caption::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+
+.km-axes, .km-x, .km-y, .km-cells, .km-outlines {
+  display: grid;
+  gap: var(--km-gap);
+}
+.km-axes {
+  grid-template-columns: var(--km-axis) minmax(0, 1fr);
+  grid-template-rows: calc(var(--km-axis) * .87) auto;
+  font-size: clamp(12px, calc(var(--km-axis) * .34), 16px);
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1;
+}
+.km-corner {
+  position: relative;
+  color: var(--accent);
+  font-size: .92em;
+  font-weight: 700;
+}
+.km-corner svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--line);
+}
+.km-corner span:first-of-type { position: absolute; right: 0; top: 0; }
+.km-corner span:last-of-type { position: absolute; left: 0; bottom: 0; }
+.km-x, .km-y { place-items: center; }
+.km-x, .km-cells, .km-outlines {
+  grid-template-columns: repeat(var(--km-columns), minmax(0, 1fr));
+}
+.km-y, .km-cells, .km-outlines {
+  grid-template-rows: repeat(var(--km-rows), minmax(0, 1fr));
+}
+.km-cells {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: calc(var(--km-columns) * 1.22) / var(--km-rows);
+  min-height: calc(var(--km-rows) * (44px + var(--km-gap)) - var(--km-gap));
+}
+
+.km-board .km-cell {
+  position: relative;
+  transition: none;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--km-radius);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--surface-raised);
+  font: inherit;
+  line-height: 1;
+  -webkit-tap-highlight-color: transparent;
+}
+.km-board[data-drawing] .km-cell { touch-action: none; }
+.km-board button.km-cell { cursor: pointer; }
+/* Keep the value above the group button for cell edits. The colored perimeter
+   and gaps between cells still belong to the group. */
+.km-board button.km-cell::after {
+  content: "";
+  position: absolute;
+  inset: min(18%, 12px);
+  z-index: 2;
+}
+.km-number, .km-value, .km-flag {
+  z-index: 2;
+  pointer-events: none;
+}
+.km-number, .km-flag {
+  position: absolute;
+  top: 8%;
+  color: var(--muted);
+  font-size: var(--km-index);
+  font-weight: 500;
+}
+.km-number { left: 9%; }
+.km-flag { right: 8%; font-weight: 800; }
+.km-value { font-size: var(--km-digit); font-weight: 550; }
+.km-cell[data-kind="target"] {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
+  color: var(--accent);
+}
+.km-cell[data-kind="target"] .km-value { font-weight: 750; }
+.km-cell[data-kind="x"] { color: var(--warning); }
+.km-cell[data-chosen] {
+  color: var(--canvas);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.km-cell[data-chosen] .km-number, .km-cell[data-chosen] .km-flag { color: inherit; }
+.km-cell[data-error] {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.km-cell[data-error] .km-flag { font-size: 14px; color: var(--danger); }
+@media (hover: hover) {
+  .km-board button.km-cell:hover {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+}
+.km-board button.km-cell:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+  z-index: 3;
+}
+
+/* Separate grid tracks keep overlays aligned while the board resizes. */
+.km-outlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.km-outline {
+  z-index: 1;
+  margin: var(--km-inset);
+  border: 2px solid var(--km-color);
+  border-radius: calc(var(--km-radius) + 3px);
+  background: color-mix(in srgb, var(--km-color) 8%, transparent);
+}
+.km-outline[data-focus="active"] {
+  border-width: 3px;
+  background: color-mix(in srgb, var(--km-color) 18%, transparent);
+}
+.km-outline[data-focus="active"]:not(button) { margin: 0; }
+.km-outline[data-focus="muted"] { opacity: .48; }
+/* The dashed perimeter sits outside the solution, so matching groups
+   remain distinguishable and the solid outline still receives clicks. */
+.km-outlines[data-submitted] .km-outline {
+  margin: calc(var(--km-gap) * -.55);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--km-color) 12%, transparent);
+}
+button.km-outline { pointer-events: auto; }
+/* A drag must hit the underlying cells even when crossing a saved group. */
+.km-board[data-dragging] button.km-outline { pointer-events: none; }
+.km-outlines button.km-outline:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}
+.km-outline[data-open~="top"] {
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.km-outline[data-open~="bottom"] {
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.km-outline[data-open~="left"] {
+  border-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.km-outline[data-open~="right"] {
+  border-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}

@@ -1,338 +1,209 @@
+import { useState } from 'react'
+import { dailyAttempt } from '../daily'
+import { pendingAttack, readAttack, readQuestion, rememberAttack } from '../game'
+import { useGameRequest } from '../useGame'
+import { useGroupInspection } from '../useGroupInspection'
+import { firstIncomplete } from '../learning'
+import { lessons } from '../lessons'
+import { analyzeGroup, groupingsFor } from '../grouping'
+import Kmap from './Kmap'
+import Icon from './Icon'
 
-import React, { useState } from 'react'
-import { apiUrl } from '../config/api';
+const difficulties = [
+  ['easy', 'Easy', '2–3 variables', 1],
+  ['medium', 'Medium', '4–5 variables', 3],
+  ['hard', 'Hard', '5–6 variables', 5],
+  ['progressive', 'Progressive', 'Adaptive difficulty'],
+]
+const modes = [['practice', 'Practice', 'pencil'], ['attack', 'Time Attack', 'clock'], ['daily', 'Daily', 'calendar']]
 
-const Register = ({ globalName, setGlobalName, setGameState, setIsMapLoading, isMapLoading }) => {
+// Display the example with the same Gray order, terms and outlines as the lessons.
+const exampleCells = [[0, 1, 4, 5], [12, 13, 14, 15], [10, 14], [1, 3]]
+const example = { q_num_var: 4, q_form: 'min', q_terms: [...new Set(exampleCells.flat())] }
+const groups = exampleCells.map(cells => analyzeGroup(example, cells))
+const outlines = groupingsFor(example, groups)
+const explanations = [
+  'In the top-left square, A and C stay at 0.',
+  'Across the third row, C and D stay at 1.',
+  'In the right pair, A and C stay at 1 and B stays at 0.',
+  'In the top pair, B stays at 1 while C and D stay at 0.',
+]
 
-    const [difficulty, setDifficulty] = useState('medium')
-    const [expandedSection, setExpandedSection] = useState('tutorial')
-    const [submitError, setSubmitError] = useState('')
-    const [allowDontCares, setAllowDontCares] = useState(true)
-    const blockClipboard = (e) => e.preventDefault();
+function LearningPanel({ done, navigate, loading }) {
+  const index = firstIncomplete(done, lessons.length)
+  const inspection = useGroupInspection(groups)
+  const { active, buttonProps } = inspection
+  const isDone = done.size === lessons.length
+  const lessonAction = isDone ? 'Review' : done.size ? 'Continue' : 'Start'
 
-    // Organize difficulties by category
-    const difficultyCategories = {
-        tutorial: [
-            { value: 'tutorial', label: 'Tutorial', color: 'blue', description: 'Sandbox K-Map' }
-        ],
-        practice: [
-            { value: 'easy', label: 'Easy', color: 'emerald', description: '2-3 variables' },
-            { value: 'medium', label: 'Medium', color: 'cyan', description: '4-5 variables' },
-            { value: 'hard', label: 'Hard', color: 'amber', description: '5-6 variables' },
-            { value: 'progressive', label: 'Progressive', color: 'purple', description: 'Adaptive difficulty' }
-        ],
-        timeAttack: [
-            { value: 'timed', label: 'Timed Challenge', color: 'rose', description: 'Daily Timed Challenge!' },
-            { value: 'time-attack-easy', label: 'Time Attack Easy', color: 'blue', description: 'Ranked Mode' },
-            { value: 'time-attack-medium', label: 'Time Attack Medium', color: 'indigo', description: 'The better Ranked Mode' },
-            { value: 'time-attack-hard', label: 'Time Attack Hard', color: 'violet', description: 'Adel\'s Children only' }
-        ]
-    }
-
-
-
-    const getDifficultyColor = (diff) => {
-        const colors = {
-            easy: 'from-emerald-600 to-green-600 border-emerald-500/50',
-            medium: 'from-cyan-600 to-blue-600 border-cyan-500/50',
-            hard: 'from-amber-600 to-orange-600 border-amber-500/50',
-            timed: 'from-rose-600 to-pink-600 border-rose-500/50',
-            progressive: 'from-purple-600 to-pink-600 border-purple-500/50',
-            tutorial: 'from-blue-600 to-indigo-600 border-blue-500/50',
-            'time-attack-easy': 'from-blue-600 to-cyan-600 border-blue-500/50',
-            'time-attack-medium': 'from-indigo-600 to-blue-600 border-indigo-500/50',
-            'time-attack-hard': 'from-violet-600 to-purple-600 border-violet-500/50'
-        }
-        return colors[diff] || colors.medium
-    }
-
-
-    const createUser = async (username, difficulty) => {
-        try {
-            if (difficulty === 'tutorial') {
-                const tutorialState = {
-                    is_tutorial: true,
-                    q_num_var: 4,
-                    q_form: 'min',
-                    q_terms: [],
-                    q_dont_cares: [],
-                    q_groupings: [],
-                    tutorial_cells: Array(16).fill(0),
-                    tutorial_expression: '',
-                    tutorial_expression_terms: [],
-                    tutorial_busy: false,
-                };
-                setGlobalName(username);
-                setGameState(tutorialState);
-                return tutorialState;
-            }
-            setIsMapLoading(true);
-            // Map difficulty values
-            let difficultyValue = difficulty;
-            let apiEndpoint = apiUrl("/user");
-            
-            if (difficulty === 'time-attack-easy') {
-                difficultyValue = 'time-attack-easy';
-                apiEndpoint = apiUrl("/start-time-attack");
-            } else if (difficulty === 'time-attack-medium') {
-                difficultyValue = 'time-attack-medium';
-                apiEndpoint = apiUrl("/start-time-attack");
-            } else if (difficulty === 'time-attack-hard') {
-                difficultyValue = 'time-attack-hard';
-                apiEndpoint = apiUrl("/start-time-attack");
-            }
-            
-            const timeAttackDifficultyMap = {
-                'time-attack-easy': 1,
-                'time-attack-medium': 2,
-                'time-attack-hard': 3
-            };
-            
-            const payload = difficultyValue.startsWith('time-attack') 
-                ? { username, difficulty: timeAttackDifficultyMap[difficultyValue], is_time_attack: true }
-                : { username, difficulty, allow_dont_cares: allowDontCares };
-            
-            const response = await fetch(apiEndpoint, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                },
-                body: JSON.stringify(payload),
-            });
-
-            const data = await response.json();
-            if (!response.ok) {
-                throw new Error(data.error || "Failed to start challenge");
-            }
-            // Add flag for time attack mode
-            if (difficultyValue.startsWith('time-attack')) {
-                data.is_time_attack = true;
-                data.difficulty_name = difficultyValue;
-            }
-            if (!difficultyValue.startsWith('time-attack')) {
-                data.allow_dont_cares = allowDontCares;
-            }
-            
-            setGlobalName(username);
-            setGameState(data);
-            return data;
-        } catch (error) {
-            setSubmitError(error.message || "Failed to start challenge");
-            console.error(error);
-        } finally {
-            setIsMapLoading(false);
-        }
-    };
-
-    const [name, setName] = useState('')
-
-    return (
-      <div className="w-full max-w-2xl mx-auto p-8 bg-gradient-to-br from-slate-800/95 via-slate-900/95 to-slate-800/95 backdrop-blur-xl rounded-3xl shadow-2xl border-2 border-cyan-500/30">
-            
-                <div className="text-center mb-8">
-                    
-                    <h2 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 to-blue-300 mb-2">
-                        K-Map GamEEE
-                    </h2>
-                    <p className="text-slate-400">
-                        Enter your name and choose your challenge level
-                    </p>
-                </div>
-
-               
-                <div className="space-y-2">
-                    <label className="block text-cyan-300 font-semibold text-sm uppercase tracking-wide">
-                        Username
-                    </label>
-                    <div className="relative">
-                        <input
-                            type="text"
-                            value={name}
-                            onChange={(e) => {
-                                setName(e.target.value);
-                                setSubmitError('');
-                            }}
-                            onCopy={blockClipboard}
-                            onPaste={blockClipboard}
-                            onCut={blockClipboard}
-                            placeholder="Enter your username..."
-                            className="w-full px-6 py-4 bg-slate-900/50 border-2 border-slate-600 rounded-xl text-white text-lg placeholder-slate-500 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 transition-all duration-200 shadow-inner"
-                            required
-                        />
-                        <div className="absolute inset-0 rounded-xl bg-gradient-to-r from-cyan-500/5 to-blue-500/5 pointer-events-none"></div>
-                    </div>
-                    {submitError && (
-                        <p className="mt-2 text-sm text-red-400">{submitError}</p>
-                    )}
-                </div>
-
-                <div className="space-y-3">
-                    <label className="block text-cyan-300 font-semibold text-sm uppercase tracking-wide my-3">
-                        Select Difficulty
-                    </label>
-
-                    {/* Tutorial Section */}
-                    <div className="border border-cyan-500/30 rounded-xl overflow-hidden">
-                        <button
-                            onClick={() => setExpandedSection(expandedSection === 'tutorial' ? null : 'tutorial')}
-                            className="w-full px-4 py-3 bg-cyan-900/20 hover:bg-cyan-900/30 flex items-center justify-between transition-all"
-                        >
-                            <span className="font-semibold text-cyan-300">Tutorial</span>
-                            <svg className={`w-5 h-5 text-cyan-300 transition-transform ${expandedSection === 'tutorial' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-                            </svg>
-                        </button>
-                        {expandedSection === 'tutorial' && (
-                            <div className="p-3 space-y-2 bg-slate-900/50">
-                                {difficultyCategories.tutorial.map((diff) => (
-                                    <button
-                                        key={diff.value}
-                                        type="button"
-                                        onClick={() => setDifficulty(diff.value)}
-                                        className={`w-full p-3 rounded-lg border-2 transition-all duration-200 text-left ${
-                                            difficulty === diff.value
-                                                ? `bg-gradient-to-br ${getDifficultyColor(diff.value)} shadow-lg border-opacity-100`
-                                                : 'bg-slate-800/50 border-slate-600 hover:border-slate-500 hover:bg-slate-800/70'
-                                        }`}
-                                    >
-                                        <div className={`font-semibold ${
-                                            difficulty === diff.value ? 'text-white' : 'text-slate-300'
-                                        }`}>
-                                            {diff.label}
-                                        </div>
-                                        <div className={`text-xs ${
-                                            difficulty === diff.value ? 'text-white/70' : 'text-slate-500'
-                                        }`}>
-                                            {diff.description}
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Practice Section */}
-                    <div className="border border-cyan-500/30 rounded-xl overflow-hidden">
-                        <button
-                            onClick={() => setExpandedSection(expandedSection === 'practice' ? null : 'practice')}
-                            className="w-full px-4 py-3 bg-cyan-900/20 hover:bg-cyan-900/30 flex items-center justify-between transition-all"
-                        >
-                            <span className="font-semibold text-cyan-300">Practice Modes</span>
-                            <svg className={`w-5 h-5 text-cyan-300 transition-transform ${expandedSection === 'practice' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-                            </svg>
-                        </button>
-                        {expandedSection === 'practice' && (
-                            <div className="p-3 space-y-2 bg-slate-900/50">
-                                {difficultyCategories.practice.map((diff) => (
-                                    <button
-                                        key={diff.value}
-                                        type="button"
-                                        onClick={() => setDifficulty(diff.value)}
-                                        className={`w-full p-3 rounded-lg border-2 transition-all duration-200 text-left ${
-                                            difficulty === diff.value
-                                                ? `bg-gradient-to-br ${getDifficultyColor(diff.value)} shadow-lg border-opacity-100`
-                                                : 'bg-slate-800/50 border-slate-600 hover:border-slate-500 hover:bg-slate-800/70'
-                                        }`}
-                                    >
-                                        <div className={`font-semibold ${
-                                            difficulty === diff.value ? 'text-white' : 'text-slate-300'
-                                        }`}>
-                                            {diff.label}
-                                        </div>
-                                        <div className={`text-xs ${
-                                            difficulty === diff.value ? 'text-white/70' : 'text-slate-500'
-                                        }`}>
-                                            {diff.description}
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Time Attack Section */}
-                    <div className="border border-violet-500/30 rounded-xl overflow-hidden">
-                        <button
-                            onClick={() => setExpandedSection(expandedSection === 'timeAttack' ? null : 'timeAttack')}
-                            className="w-full px-4 py-3 bg-violet-900/20 hover:bg-violet-900/30 flex items-center justify-between transition-all"
-                        >
-                            <span className="font-semibold text-violet-300">Time Attack</span>
-                            <svg className={`w-5 h-5 text-violet-300 transition-transform ${expandedSection === 'timeAttack' ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 14l-7 7m0 0l-7-7m7 7V3" />
-                            </svg>
-                        </button>
-                        {expandedSection === 'timeAttack' && (
-                            <div className="p-3 space-y-2 bg-slate-900/50">
-                                {difficultyCategories.timeAttack.map((diff) => (
-                                    <button
-                                        key={diff.value}
-                                        type="button"
-                                        onClick={() => setDifficulty(diff.value)}
-                                        className={`w-full p-3 rounded-lg border-2 transition-all duration-200 text-left ${
-                                            difficulty === diff.value
-                                                ? `bg-gradient-to-br ${getDifficultyColor(diff.value)} shadow-lg border-opacity-100`
-                                                : 'bg-slate-800/50 border-slate-600 hover:border-slate-500 hover:bg-slate-800/70'
-                                        }`}
-                                    >
-                                        <div className={`font-semibold ${
-                                            difficulty === diff.value ? 'text-white' : 'text-slate-300'
-                                        }`}>
-                                            {diff.label}
-                                        </div>
-                                        <div className={`text-xs ${
-                                            difficulty === diff.value ? 'text-white/70' : 'text-slate-500'
-                                        }`}>
-                                            {diff.description}
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-
-                <div className="mt-4 flex items-center justify-between rounded-xl border border-cyan-500/30 bg-slate-900/50 px-4 py-3">
-                    <div>
-                        <div className="text-sm font-semibold text-cyan-300">Don't Cares</div>
-                        <div className="text-xs text-slate-400">Include X terms in questions</div>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => setAllowDontCares(v => !v)}
-                        className={`relative h-7 w-12 rounded-full transition ${
-                            allowDontCares ? 'bg-cyan-500/70' : 'bg-slate-700'
-                        }`}
-                        aria-pressed={allowDontCares}
-                    >
-                        <span
-                            className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition ${
-                                allowDontCares ? 'left-6' : 'left-0.5'
-                            }`}
-                        />
-                    </button>
-                </div>
-
-                <button
-                    type="submit"
-                    disabled={!name.trim() || isMapLoading}
-                    onClick={() => {createUser(name, difficulty)}}
-                    className={`w-full px-8 py-5 bg-gradient-to-r ${getDifficultyColor(difficulty)} text-white font-bold my-5 text-xl rounded-xl shadow-2xl transition-all duration-200 transform ${
-                        name.trim() && !isMapLoading
-                            ? 'hover:scale-[1.02] active:scale-[0.98] cursor-pointer' 
-                            : 'opacity-50 cursor-not-allowed'
-                    }`}
-                >
-                    <span className="flex items-center justify-center gap-2">
-                        {isMapLoading ? 'Generating…' : 'Start Training'}
-                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                        </svg>
-                    </span>
-                </button>
-            
+  return (
+    <section className="panel preview" aria-label="Learn and explore">
+      <div className="preview-demo">
+        <Kmap num_var={example.q_num_var} form={example.q_form} terms={example.q_terms}
+          groupings={outlines} inspection={inspection}/>
+        <div className="row preview-expression formula">
+          <span>F =</span>
+          {groups.map(({ term }, i) => <span key={term} className="row">
+            {i > 0 && '+'}
+            <button {...buttonProps(i)} data-active={i === active || undefined}
+              style={{ '--color': `var(--group-${i})` }}>{term}</button>
+          </span>)}
         </div>
-    )
+        <p className="subtle" aria-live="polite">
+          {explanations[active] ?? 'Hover to preview a group or term. Click to pin it.'}
+        </p>
+      </div>
+      <div className="learning-links">
+        <button className="learning-link" disabled={loading} onClick={() => navigate('learn')}
+          aria-label={`${lessonAction} guided lessons`} aria-describedby="lesson-description lesson-progress"
+          title={isDone ? 'Review all lessons' : `${lessonAction} lesson ${index + 1} · ${lessons[index].title}`}>
+          <Icon name="book" size={21}/>
+          <span>
+            <span className="learning-title">Guided lessons
+              <small id="lesson-progress">{done.size}/{lessons.length} complete</small>
+            </span>
+            <span id="lesson-description">Learn to group cells step by step with hints and worked examples.</span>
+          </span>
+          <Icon name="arrow"/>
+        </button>
+        <button className="learning-link" disabled={loading} onClick={() => navigate('sandbox')}
+          aria-label="Open sandbox" aria-describedby="sandbox-description">
+          <Icon name="grid" size={21}/>
+          <span>
+            <span className="learning-title">Sandbox</span>
+            <span id="sandbox-description">Build your own map, try different groups and compare with the solver.</span>
+          </span>
+          <Icon name="arrow"/>
+        </button>
+      </div>
+    </section>
+  )
 }
 
-export default Register
+export default function Register({ options, setOptions, loading, setLoading, setGame, navigate, done }) {
+  const { name, mode, difficulty, allowX } = options
+  const [error, setError] = useState('')
+  const [unfinished, setUnfinished] = useState(pendingAttack)
+  const request = useGameRequest(setLoading)
+  const attack = mode === 'attack'
+  const daily = mode === 'daily'
+  const ranked = attack || daily
+  const username = name.trim()
+  const canStart = !loading && (!ranked || username.length > 0)
+
+  function update(values) {
+    setOptions({ ...options, ...values })
+    setError('')
+  }
+
+  function resumeAttack() {
+    setError('')
+    request('/finish-time-attack', { session_id: unfinished }, data => {
+      const next = readAttack(data)
+      if (next.game_over) rememberAttack(null)
+      update({ name: next.username, mode: 'attack', difficulty: difficulties[next.difficulty - 1][0] })
+      setGame(next)
+    }, setError)
+  }
+
+  function start(event) {
+    event.preventDefault()
+    if (!canStart) return
+    setError('')
+    let payload
+    if (attack) {
+      payload = { username, difficulty: difficulties.findIndex(([key]) => key === difficulty) + 1 }
+    } else if (daily) {
+      payload = { username, difficulty: 'timed', ...dailyAttempt(username).start() }
+    } else {
+      payload = { difficulty, allow_dont_cares: allowX }
+    }
+    request(attack ? '/start-time-attack' : '/user', payload, data => {
+      const next = readQuestion(data, daily ? 'timed' : mode)
+      if (daily) dailyAttempt(username).remember(next.session_id)
+      if (attack) rememberAttack(next.session_id)
+      setGame(next)
+    }, setError)
+  }
+
+  return (
+    <div className="launch">
+      <form onSubmit={start} className="panel launcher" aria-busy={loading}
+        data-mode={mode} data-difficulty={difficulty}>
+        <h1>Start a game</h1>
+        <p className="subtle">Simplify a Karnaugh map by grouping cells or writing an expression.</p>
+        {unfinished && (
+          <div className="row between note">
+            <button type="button" className="text-button" disabled={loading} onClick={resumeAttack}>Resume Time Attack or view result</button>
+            <button type="button" className="quiet" disabled={loading}
+              onClick={() => { rememberAttack(null); setUnfinished(null) }}>Dismiss</button>
+          </div>
+        )}
+        <fieldset disabled={loading} className="launch-options">
+          <div className="segments" role="group" aria-label="Game mode">
+            {modes.map(([key, label, icon]) => (
+              <button type="button" key={key} aria-pressed={mode === key} onClick={() => update({
+                mode: key, difficulty: key === 'attack' && difficulty === 'progressive' ? 'medium' : difficulty,
+              })}><Icon name={icon} size={16}/>{label}</button>
+            ))}
+          </div>
+          {ranked && (
+            <label className="field">
+              Username
+              <span className="input-icon">
+                <Icon name="person"/>
+                <input value={name} placeholder="Enter your username" autoComplete="username" maxLength={20}
+                  onChange={event => update({ name: event.target.value })} required/>
+              </span>
+            </label>
+          )}
+          <div className="mode-settings">
+            {['practice', 'attack'].map(key => (
+              <div key={key} className="mode-content" inert={mode !== key}>
+                <fieldset>
+                  <legend>Difficulty</legend>
+                  <div className={key === 'attack' ? 'options attack-options' : 'options'}>
+                    {difficulties.filter(([, , , minutes]) => key === 'practice' || minutes).map(([id, label, detail, minutes]) =>
+                      <button type="button" className="option" key={id} aria-pressed={id === difficulty}
+                        onClick={() => update({ difficulty: id })}>
+                        <span>
+                          <b>{label}</b>
+                          {key === 'attack' && <small>{minutes} min</small>}
+                          <small>{detail}</small>
+                        </span>
+                        <i aria-hidden="true">{id === difficulty && <Icon name="check" size={13}/>}</i>
+                      </button>
+                    )}
+                  </div>
+                </fieldset>
+                {key === 'attack' ? (
+                  <p className="note">Solve as many maps as you can before time runs out. One wrong answer disqualifies your run.</p>
+                ) : (
+                  <label className="row between switch-row">
+                    <span>Include don’t-cares <span className="x-key">X</span></span>
+                    <input type="checkbox" role="switch" aria-label="Include don't cares" checked={allowX}
+                      onChange={event => update({ allowX: event.target.checked })}/>
+                  </label>
+                )}
+              </div>
+            ))}
+            <div className="daily-note note stack tight" inert={!daily}>
+              <h3 className="row"><Icon name="calendar" size={21}/> Daily timed challenge</h3>
+              <p>Everyone gets the same map. Your clock runs through retries. Your first correct answer sets your time for the day.</p>
+              <small>New puzzle at midnight UTC.</small>
+            </div>
+          </div>
+          {!ranked && (
+            <p className="note practice-note">Practice at your own pace. Get feedback and retry the same map.</p>
+          )}
+        </fieldset>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="primary wide" disabled={!canStart}>
+          {loading ? 'Creating map…' : attack ? 'Start Time Attack' : daily ? 'Start daily challenge' : 'Start practice'}
+          <Icon name="arrow"/>
+        </button>
+      </form>
+      <LearningPanel done={done} navigate={navigate} loading={loading} />
+    </div>
+  )
+}
