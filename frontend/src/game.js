@@ -12,27 +12,71 @@ export function remainingSeconds(deadline, now) {
 
 // A reload must not restart the clock. Only keep the private run ID in
 // this tab. Recover the score, question and deadline from Django.
-const attackKey = 'kmap.timeAttack'
-export function pendingAttack() {
+function pendingRun(key) {
   try {
-    return window.sessionStorage.getItem(attackKey)
+    return window.sessionStorage.getItem(key)
   } catch {
     return null
   }
 }
 
-export function rememberAttack(id) {
+function rememberRun(key, id) {
   try {
-    if (id) window.sessionStorage.setItem(attackKey, id)
-    else window.sessionStorage.removeItem(attackKey)
+    if (id) window.sessionStorage.setItem(key, id)
+    else window.sessionStorage.removeItem(key)
   } catch {
     // The current page can still play if storage is disabled.
   }
 }
 
+export const pendingAttack = () => pendingRun('kmap.timeAttack')
+export const rememberAttack = id => rememberRun('kmap.timeAttack', id)
+export const pendingSurvival = () => pendingRun('kmap.survival')
+export const rememberSurvival = id => rememberRun('kmap.survival', id)
+
 function hasMap(data) {
   return [2, 3, 4, 5, 6].includes(data.q_num_var) && ['min', 'max'].includes(data.q_form) &&
-    Array.isArray(data.q_terms) && Array.isArray(data.q_dont_cares)
+    Array.isArray(data.q_terms) && Array.isArray(data.q_dont_cares) &&
+    (!data.reverse || (typeof data.expression === 'string' && data.expression.trim().length > 0))
+}
+
+function hasPrompt(data) {
+  if (!['optimize', 'error'].includes(data.mode)) return true
+  return typeof data.expression === 'string' && data.expression.trim().length > 0 &&
+    Array.isArray(data.display_groups) && data.display_groups.length >= 2 &&
+    data.display_groups.every(group => Array.isArray(group) && group.length > 0 &&
+      group.every(cell => Number.isInteger(cell) && cell >= 0 && cell < 2 ** data.q_num_var))
+}
+
+export function readSurvival(data, receivedAt = Date.now()) {
+  const invalid = 'Could not load Survival. Please try again.'
+  if (!data?.username || !Number.isInteger(data.questions_solved) || data.questions_solved < 0 ||
+      !Number.isInteger(data.lives) || data.lives < 0 || data.lives > 3) throw new Error(invalid)
+  const last = data.last_map
+  if (last && (!hasMap(last) || !last.expression || !Array.isArray(last.q_groupings) ||
+      !hasPrompt(last))) throw new Error(invalid)
+  if (data.game_over === true) {
+    if (data.lives !== 0 || !Array.isArray(data.leaderboard)) throw new Error(invalid)
+    return { ...data, is_survival: true }
+  }
+  if (!data.session_id || !Number.isInteger(data.question_id) || !data.lives ||
+      ![1, 2, 3].includes(data.difficulty)) throw new Error(invalid)
+  // A loss is a persistent review, with no running deadline to reconstruct.
+  if (data.reviewing === true) {
+    if (!last || data.previous?.question_id !== data.question_id || data.previous.correct !== false ||
+        data.lives === 3) throw new Error(invalid)
+    return { ...data, is_survival: true }
+  }
+  if (!['practice', 'reverse', 'optimize', 'error'].includes(data.mode) ||
+      !Number.isFinite(data.time_limit) || data.time_limit <= 0 ||
+      (data.mode === 'reverse') !== Boolean(data.reverse) || !hasMap(data) || !hasPrompt(data)) {
+    throw new Error(invalid)
+  }
+  // Each issued question has its own full duration, even after a lost life.
+  return {
+    ...data, is_survival: true, q_groupings: [],
+    deadline: localTimestamp(data.expires_at, data.server_time, receivedAt),
+  }
 }
 
 export function readAttack(data, previous) {
@@ -60,7 +104,8 @@ export function elapsedSeconds(startedAt, now) {
 }
 
 export function readQuestion(data, mode, receivedAt = Date.now()) {
-  if (!data || (mode !== 'practice' && !data.username) || !Number.isInteger(data.difficulty) || !hasMap(data)) {
+  if (!data || (mode !== 'practice' && !data.username) || !Number.isInteger(data.difficulty) ||
+      !hasMap(data) || !hasPrompt(data)) {
     throw new Error('Incomplete map. Please try again.')
   }
   const question = { ...data, q_groupings: data.q_groupings ?? [] }

@@ -91,7 +91,7 @@ for module in (models, migrations):
     assert cache.is_relative_to(Path.cwd() / ".runtime-pycache"), cache
 """)
 
-    def test_upgrade_and_restart_preserve_both_leaderboards(self):
+    def test_upgrade_and_restart_preserve_leaderboards(self):
         self.invoke("manage.py", "migrate", "kmap", "0005", "--noinput", database=self.source)
         with closing(sqlite3.connect(self.source)) as db:
             # Keep committed scores in the WAL while the backup runs.
@@ -113,13 +113,23 @@ for module in (models, migrations):
         self.assertEqual(scores(self.destination), original)
         with closing(sqlite3.connect(self.destination)) as db:
             tables = {name for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            self.assertTrue({"kmap_dailyattempt", "kmap_timeattackrun"} <= tables)
+            self.assertTrue({"kmap_dailyattempt", "kmap_timeattackrun", "kmap_survivalrun"} <= tables)
+            self.assertEqual(db.execute("SELECT id, reverse FROM kmap_timeattackresult").fetchall(), [(42, 0)])
             add_scores(db, 87, "Grace")
+            db.execute(
+                """INSERT INTO kmap_survivalrun
+                   (session_id, username, questions_solved, lives, question_id, question, modes_left, expires_at)
+                   VALUES ('d40972f32b4843c58739836eb35dfd12', 'Grace', 12, 0, 15, '{}', '[]', CURRENT_TIMESTAMP)"""
+            )
+            db.commit()
 
         newer = (original[0] + [(87, "Grace", 7, 23, 1)], original[1] + [(87, "Grace", 2, 14)])
         self.initialize()
         self.invoke("-c", PREPARE)
         self.assertEqual(scores(self.destination), newer)
+        with closing(sqlite3.connect(self.destination)) as db:
+            saved = db.execute("SELECT username, questions_solved FROM kmap_survivalrun WHERE lives=0")
+            self.assertEqual(saved.fetchall(), [("Grace", 12)])
         self.assertEqual(scores(self.source), original)
         self.assertEqual(scores(self.backup), original)
         self.source.unlink()

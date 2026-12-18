@@ -142,14 +142,32 @@
 .km-cell[data-kind="target"] {
   background: var(--accent-soft);
   border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
-  color: var(--accent);
+  color: var(--cell-color, var(--accent));
+}
+.km-cell[data-drawn] {
+  background: var(--surface-raised);
+  border-color: color-mix(in srgb, var(--cell-color) 26%, var(--line));
 }
 .km-cell[data-kind="target"] .km-value { font-weight: 750; }
 .km-cell[data-kind="x"] { color: var(--warning); }
+.km-cell[data-hint] {
+  background: color-mix(in srgb, var(--warning) 16%, var(--surface));
+  color: var(--warning);
+}
+.km-board .km-cell[data-hint]::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 2px dashed var(--warning);
+  border-radius: calc(var(--km-radius) - 2px);
+  pointer-events: none;
+  z-index: 2;
+}
+.km-board .km-cell[data-hint][data-chosen]::before { border-color: var(--canvas); }
 .km-cell[data-chosen] {
   color: var(--canvas);
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--draft-color, var(--accent));
+  border-color: var(--draft-color, var(--accent));
 }
 .km-cell[data-chosen] .km-number, .km-cell[data-chosen] .km-flag { color: inherit; }
 .km-cell[data-error] {
@@ -161,8 +179,8 @@
 .km-cell[data-error] .km-flag { font-size: 14px; color: var(--danger); }
 @media (hover: hover) {
   .km-board button.km-cell:hover {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
+    border-color: var(--draft-color, var(--accent));
+    box-shadow: inset 0 0 0 1px var(--draft-color, var(--accent));
   }
 }
 .km-board button.km-cell:focus-visible {
@@ -184,12 +202,12 @@
   border-radius: calc(var(--km-radius) + 3px);
   background: color-mix(in srgb, var(--km-color) 8%, transparent);
 }
-.km-outline[data-focus="active"] {
+.km-outline[data-focus="active"], .km-outline[data-picked] {
   border-width: 3px;
   background: color-mix(in srgb, var(--km-color) 18%, transparent);
 }
 .km-outline[data-focus="active"]:not(button) { margin: 0; }
-.km-outline[data-focus="muted"] { opacity: .48; }
+.km-outline[data-focus="muted"]:not([data-picked]) { opacity: .48; }
 /* The dashed perimeter sits outside the solution, so matching groups
    remain distinguishable and the solid outline still receives clicks. */
 .km-outlines[data-submitted] .km-outline {

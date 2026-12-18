@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { readAttack, rememberAttack, remainingSeconds } from '../game'
 import { useGameClock, useGameRequest } from '../useGame'
-import Board from './Board'
+import { useGroups } from '../useGroups'
+import { reverseSubmission } from '../reverseDrawing'
+import Board, { GroupList } from './Board'
 import Icon from './Icon'
 import Results, { Duration } from './Results'
 
@@ -42,6 +44,7 @@ export default function TimeAttackCard({ game, setGame, loading, setLoading, hom
   const [error, setError] = useState('')
   const [finishError, setFinishError] = useState('')
   const request = useGameRequest(setLoading)
+  const editor = useGroups(game, () => setError(''), { numbered: true })
 
   function receive(data) {
     const next = readAttack(data, game)
@@ -50,8 +53,10 @@ export default function TimeAttackCard({ game, setGame, loading, setLoading, hom
       window.scrollTo(0, 0)
     }
     // A duplicate check or an early timeout can also return an active question.
-    // Keep the typed answer only if the server is still asking the same one.
-    if (next.question_id !== game.question_id) setAnswer('')
+    if (next.question_id !== game.question_id) {
+      setAnswer('')
+      editor.clear()
+    }
     setGame(next)
     setError('')
     setFinishError('')
@@ -67,19 +72,21 @@ export default function TimeAttackCard({ game, setGame, loading, setLoading, hom
   const now = useGameClock(!game.game_over && !finishError, current => {
     if (current >= game.deadline && !loading) finish()
   })
-  if (game.game_over) return <Results result={game} mode={`Time Attack · ${difficulty[game.difficulty]}`} home={home}/>
+  const mode = game.reverse ? 'Reverse Time Attack' : 'Time Attack'
+  if (game.game_over) return <Results result={game} mode={`${mode} · ${difficulty[game.difficulty]}`} home={home}/>
 
   const seconds = remainingSeconds(game.deadline, now)
   const expired = seconds === 0 || Boolean(finishError)
+  const ready = editor.groups.length > 0 && !editor.pending
 
   function submit() {
     if (expired || Date.now() >= game.deadline) return finish()
-    if (!answer.trim()) return setError('Enter an answer.')
+    if (game.reverse ? !ready : !answer.trim()) return setError(game.reverse ? 'Finish drawing your groups.' : 'Enter an answer.')
     setError('')
     request('/check-time-attack', {
       session_id: game.session_id,
       question_id: game.question_id,
-      answer,
+      ...(game.reverse ? reverseSubmission(editor.groups) : { answer }),
     }, receive, setError)
   }
 
@@ -88,7 +95,7 @@ export default function TimeAttackCard({ game, setGame, loading, setLoading, hom
       <div className="activity-head">
         <div>
           <div className="eyebrow">Ranked · {difficulty[game.difficulty]} · {game.username}</div>
-          <h1>Time Attack</h1>
+          <h1>{mode}</h1>
         </div>
         <div className="row">
           <span className="badge">{game.questions_solved} solved</span>
@@ -98,14 +105,24 @@ export default function TimeAttackCard({ game, setGame, loading, setLoading, hom
         </div>
       </div>
       <div className="workspace">
-        <Board board={game}/>
+        <Board board={game} editor={editor} drawing={game.reverse} disabled={loading || expired}/>
         <section className="panel tools stack">
           <h2>Question {game.question_id}</h2>
-          {game.result === 1 && !answer && !error && !expired &&
+          {game.result === 1 && !answer && !editor.pending && !editor.groups.length && !error && !expired &&
             <p key={game.question_id} className="success" role="status">Correct! Here’s the next map.</p>}
-          <RankedForm form={game.q_form} answer={answer} loading={loading} submit={submit}
-            change={value => { setAnswer(value); setError('') }}
-            error={error} expired={expired} finishError={finishError}/>
+          {game.reverse ? (
+            <>
+              <GroupList board={game} editor={editor} disabled={loading || expired}/>
+              {(finishError || error) && <p role="alert" className="error">{finishError || error}</p>}
+              <button className="primary wide" onClick={submit} disabled={loading || (!finishError && (expired || !ready))}>
+                {loading ? 'Please wait…' : finishError ? 'Retry finish' : expired ? 'Finishing…' : 'Submit groups'}
+              </button>
+            </>
+          ) : (
+            <RankedForm form={game.q_form} answer={answer} loading={loading} submit={submit}
+              change={value => { setAnswer(value); setError('') }}
+              error={error} expired={expired} finishError={finishError}/>
+          )}
           <p className="note">One wrong answer ends the run and disqualifies it from the leaderboard.</p>
         </section>
       </div>

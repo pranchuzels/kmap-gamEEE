@@ -11,14 +11,22 @@ export function apiUrl(endpoint) {
   return base + '/' + endpoint.replace(/^\/+/, '')
 }
 
-export async function postJson(endpoint, payload, { signal } = {}) {
+export function postJson(endpoint, payload, options) {
+  return requestJson(endpoint, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  }, options)
+}
+
+export function getJson(endpoint, options) {
+  return requestJson(endpoint, { method: 'GET' }, options)
+}
+
+async function requestJson(endpoint, init, { signal } = {}) {
   const timeout = AbortSignal.timeout(20000)
   let response
   try {
     response = await fetch(apiUrl(endpoint), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      ...init,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     })
   } catch (error) {

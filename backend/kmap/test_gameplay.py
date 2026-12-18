@@ -100,6 +100,30 @@ class GameplayTests(APITestCase):
                     self.post(path, {"difficulty": mode, **fields}, status=400)
         self.generate.assert_not_called()
 
+    def test_regenerate_requires_a_signed_practice_question(self):
+        for data in [{}, {"session_id": str(uuid4())}, {"practice_token": "bad"},
+                     {"practice_token": None}, {"practice_token": ["bad"]}]:
+            self.post("/regenerate-practice", data, status=400)
+        self.generate.assert_not_called()
+
+    def test_regenerate_from_retry_keeps_reset_streak_and_skips_duplicate_maps(self):
+        first = self.post("/user", {"difficulty": "easy"})
+        second = self.answer(first, "A")["next_user"]
+        self.assertEqual(second["score"], 1)
+        wrong = self.answer(second, "B")
+        self.generate.side_effect = [(2, "min", [3, 1], [], []), NEXT_QUESTION]
+        replacement = self.post("/regenerate-practice", {"practice_token": wrong["retry_token"]})
+        self.assertEqual(replacement["score"], 0)
+        self.assertEqual(replacement["q_terms"], NEXT_QUESTION[2])
+        self.generate.side_effect = None
+        self.assertEqual(self.answer(replacement, "(B')")["next_user"]["score"], 1)
+
+    def test_regeneration_failure_leaves_original_question_gradable(self):
+        first = self.post("/user", {"difficulty": "easy"})
+        # This fixture always generates the same question.
+        self.post("/regenerate-practice", {"practice_token": first["practice_token"]}, status=409)
+        self.assertEqual(self.answer(first, "A")["result"], 1)
+
     def test_progressive_keeps_preference_across_levels_and_reset(self):
         game = self.post("/user", {
             "username": "Ada", "difficulty": "progressive", "allow_dont_cares": False,
@@ -115,6 +139,108 @@ class GameplayTests(APITestCase):
         self.assertEqual(game["score"], 0)
         self.assertFalse(game["allow_dont_cares"])
         self.generate.assert_called_with(difficulty=1, num_dc_override=0)
+
+    def test_practice_forms_are_signed_and_daily_is_unchanged(self):
+        first = self.post("/user", {"difficulty": "easy"})
+        self.assertFalse(first["reverse"])
+        self.assertEqual(first["forms"], ["min", "max"])
+        self.generate.assert_called_with(difficulty=1, num_dc_override=None)
+        for form, answer in [("min", "A"), ("max", "(A')")]:
+            self.generate.return_value = (2, form, [1, 3], [], [])
+            first = self.post("/user", {"difficulty": "easy", "forms": [form]})
+            self.generate.assert_called_with(difficulty=1, num_dc_override=None, form_override=form)
+            next_game = self.answer(first, answer, forms=["min", "max"], reverse=True)["next_user"]
+            self.assertEqual(next_game["forms"], [form])
+            self.assertFalse(next_game["reverse"])
+            self.generate.assert_called_with(difficulty=1, num_dc_override=None, form_override=form)
+
+        daily = self.post("/user", {
+            "difficulty": "timed", "username": "Ada", "reverse": True, "forms": ["min"],
+        })
+        self.generate.assert_called_with(difficulty=3)
+        self.assertEqual(daily["q_terms"], [1, 3])
+        self.assertNotIn("expression", daily)
+        self.assertNotIn("reverse", daily)
+
+    def test_invalid_practice_choices_and_reverse_flags_are_rejected(self):
+        for forms in [[], "min", ["other"], ["max", "max"], [["min"]], None]:
+            self.post("/user", {"difficulty": "easy", "forms": forms}, status=400)
+        for path, difficulty in [("/user", "easy"), ("/start-time-attack", 1)]:
+            for value in (1, "true", None):
+                self.post(path, {"username": "Ada", "difficulty": difficulty, "reverse": value}, status=400)
+        self.generate.assert_not_called()
+
+    def test_reverse_practice_uses_signed_prompt_and_keeps_settings_on_retry(self):
+        self.generate.return_value = NEXT_QUESTION
+        game = self.post("/user", {"difficulty": "progressive", "forms": ["max"], "reverse": True})
+        self.assertEqual(game["expression"], "(B')")
+        self.assertEqual(game["q_dont_cares"], [7])
+        signed = signing.loads(game["practice_token"], salt=PRACTICE_SALT)
+        for prompt in (game, signed):
+            self.assertEqual(prompt["q_terms"], [])
+            self.assertEqual(prompt["q_groupings"], [])
+
+        # These groups match the required cells but split the prompt's one group.
+        user = {**game, "groups": [[1, 3], [5]], "reverse": False, "expression": "(A)", "score": 99}
+        wrong = self.post("/game", {"type": 0, "user": user})
+        self.assertEqual(wrong["result"], 0)
+        self.assertEqual(wrong["feedback"]["kind"], "different_groups")
+        self.assertEqual(wrong["next_user"]["score"], 0)
+        retry = {"practice_token": wrong["retry_token"], "groups": [[1, 3, 5, 7]]}
+        correct = self.post("/game", {"type": 0, "user": retry})
+        self.assertEqual(correct["result"], 1)
+        self.assertEqual(correct["submitted_answer"], game["expression"])
+        self.assertEqual(correct["next_user"]["score"], 1)
+        for outcome in (wrong, correct):
+            self.assertEqual(outcome["q_terms"], [1, 3, 5])
+            self.assertEqual(outcome["q_groupings"], tutorial_solve(3, [1, 3, 5], [7], "max")["groupings"])
+            self.assertEqual(outcome["answers"], [game["expression"]])
+            following = outcome["next_user"]
+            self.assertTrue(following["reverse"])
+            self.assertEqual(following["forms"], ["max"])
+            self.assertEqual(following["q_terms"], [])
+        self.generate.assert_called_with(difficulty=1, num_dc_override=None, form_override="max")
+
+    def test_reverse_practice_shows_the_prompt_colors_when_groups_are_reordered(self):
+        self.generate.return_value = (2, "min", [1, 2, 3], [], [])
+        game = self.post("/user", {"difficulty": "easy", "reverse": True})
+        user = {**game, "groups": [[2, 3], [1, 3]]}
+        correct = self.post("/game", {"type": 0, "user": user})
+        self.assertEqual(correct["result"], 1)
+        self.assertEqual(correct["answers"], ["A + B"])
+        self.assertEqual(correct["submitted_answer"], "B + A")
+        self.assertEqual(correct["q_groupings"], tutorial_solve(2, [1, 2, 3], [])["groupings"])
+
+    def test_reverse_practice_grades_assignments_against_the_signed_prompt_and_allows_retry(self):
+        self.generate.return_value = (2, "min", [1, 2, 3], [], [])
+        game = self.post("/user", {"difficulty": "easy", "reverse": True})
+        user = {**game, "expression": "B + A", "groups": [[2, 3], [1, 3]]}
+        for indices in (None, [0], [1, 1], [0, 2]):
+            self.post("/game", {"type": 0, "user": {**user, "term_indices": indices}}, status=400)
+
+        wrong = self.post("/game", {"type": 0, "user": {**user, "term_indices": [0, 1]}})
+        self.assertEqual(wrong["result"], 0)
+        self.assertEqual(wrong["feedback"]["kind"], "different_groups")
+        self.assertEqual(wrong["term_indices"], [0, 1])
+        self.assertEqual(wrong["submitted_answer"], "B + A")
+        self.assertEqual(wrong["answers"], ["A + B"])
+        self.assertNotIn("term_indices", wrong["next_user"])
+        retry = {**user, "practice_token": wrong["retry_token"], "term_indices": [1, 0]}
+        correct = self.post("/game", {"type": 0, "user": retry})
+        self.assertEqual(correct["result"], 1)
+        self.assertEqual(correct["next_user"]["score"], 1)
+        self.assertNotIn("term_indices", correct)
+
+    def test_submission_kind_must_match_the_issued_mode(self):
+        reverse = self.post("/user", {"difficulty": "easy", "reverse": True})
+        for fields in ({"answer": "A"}, {"answer": "A", "groups": [[1, 3]]}, {"groups": [[0, 3]]}):
+            user = {**reverse, "reverse": False, **fields}
+            self.post("/game", {"type": 0, "user": user}, status=400)
+        game = self.post("/user", {"difficulty": "easy"})
+        user = {**game, "reverse": True, "groups": [[1, 3]]}
+        self.post("/game", {"type": 0, "user": user}, status=400)
+        self.post("/game", {"type": 0, "user": {**game, "answer": "A", "term_indices": [0]}}, status=400)
+        self.post("/check-time-attack", {**self.start_attack(), "reverse": True, "groups": [[1, 3]]}, status=400)
 
     def test_only_the_issued_practice_question_and_score_are_used(self):
         game = self.post("/user", {"username": "Ada", "difficulty": "medium"})
@@ -233,6 +359,94 @@ class GameplayTests(APITestCase):
             self.assertEqual(result["rank"], 1)
             self.assertTrue(result["leaderboard"][0]["is_current"])
         self.assertEqual(TimeAttackResult.objects.get().questions_solved, 1)
+
+    def test_reverse_attack_resumes_hidden_prompt_and_ranks_separately_on_expiry(self):
+        TimeAttackResult.objects.create(username="Bob", difficulty=1, questions_solved=12)
+        first = self.post("/start-time-attack", {"username": "Ada", "difficulty": 1, "reverse": True})
+        self.assertEqual(first["expression"], "A")
+        session = {"session_id": first["session_id"], "reverse": False}
+        check = {**session, "question_id": 1}
+        for fields in ({"answer": "A"}, {"groups": []}, {"groups": [[4]]}):
+            self.post("/check-time-attack", {**check, **fields}, status=400)
+
+        self.generate.return_value = NEXT_QUESTION
+        self.now.return_value += timedelta(seconds=7)
+        submitted = {**check, "groups": [[1, 3]], "questions_solved": 99}
+        second = self.post("/check-time-attack", submitted)
+        stale = self.post("/check-time-attack", submitted)
+        resumed = self.post("/finish-time-attack", session)
+        for live in (first, second, stale, resumed):
+            self.assertTrue(live["reverse"])
+            self.assertEqual(live["q_terms"], [])
+            self.assertEqual(live["q_groupings"], [])
+            self.assertEqual(live["expires_at"], first["expires_at"])
+            for key in ("feedback", "last_map", "answers", "submitted_answer"):
+                self.assertNotIn(key, live)
+        self.assertEqual(stale, resumed)
+        self.assertEqual(second, {**resumed, "result": 1})
+        self.assertEqual(resumed["expression"], "(B')")
+        self.assertEqual(resumed["time_remaining"], 53)
+        self.assertEqual(resumed["questions_solved"], 1)
+        self.assertFalse(TimeAttackResult.objects.filter(reverse=True).exists())
+
+        self.now.return_value += timedelta(seconds=53)
+        final = self.post("/check-time-attack", {**session, "question_id": 2, "groups": [[1, 3, 5, 7]]})
+        self.assertEqual(final, self.post("/finish-time-attack", session))
+        self.assertTrue(final["reverse"])
+        self.assertEqual(final["questions_solved"], 1)
+        self.assertEqual(final["rank"], 1)
+        self.assertEqual([row["username"] for row in final["leaderboard"]], ["Ada"])
+        review = final["last_map"]
+        self.assertTrue(review["reverse"])
+        self.assertEqual(review["q_terms"], [1, 3, 5])
+        self.assertEqual(review["expression"], resumed["expression"])
+        self.assertEqual(review["q_groupings"], tutorial_solve(3, [1, 3, 5], [7], "max")["groupings"])
+        self.assertNotIn("feedback", review)
+        self.assertNotIn("submitted_answer", review)
+        for query, name in [({}, "Bob"), ({"reverse": "true"}, "Ada")]:
+            rows = self.client.get("/time-attack-leaderboard", {"difficulty": 1, **query}).json()["leaderboard"]
+            self.assertEqual([row["username"] for row in rows], [name])
+
+    def test_wrong_reverse_attack_reviews_the_issued_board_without_awarding_points(self):
+        first = self.post("/start-time-attack", {"username": "Ada", "difficulty": 1, "reverse": True})
+        second = self.post("/check-time-attack", {**first, "groups": [[1, 3]]})
+        forged = {**second, "q_terms": [2, 3], "expression": "B", "groups": [[2, 3]]}
+        final = self.post("/check-time-attack", forged)
+        self.assertFalse(final["is_valid"])
+        self.assertEqual(final, self.post("/finish-time-attack", first))
+        review = final["last_map"]
+        self.assertTrue(review["reverse"])
+        self.assertEqual(review["q_terms"], [1, 3])
+        self.assertEqual(review["expression"], "A")
+        self.assertEqual(review["submitted_answer"], "B")
+        self.assertEqual(review["feedback"]["missing"], [1])
+        self.assertEqual(review["feedback"]["extra"], [2])
+        self.assertNotIn("term_indices", review)
+        self.assertFalse(TimeAttackResult.objects.exists())
+
+    def test_reverse_attack_only_returns_assignments_in_the_failed_map_review(self):
+        self.generate.return_value = (2, "min", [1, 2, 3], [], [])
+        first = self.post("/start-time-attack", {"username": "Ada", "difficulty": 1, "reverse": True})
+        submission = {"session_id": first["session_id"], "question_id": 1, "groups": [[2, 3], [1, 3]]}
+        for indices in (None, [0, 0], [False, 1], [2, 1]):
+            self.post("/check-time-attack", {**submission, "term_indices": indices}, status=400)
+        second = self.post("/check-time-attack", {**submission, "term_indices": [1, 0]})
+        self.assertEqual(second["questions_solved"], 1)
+        self.assertEqual(second["question_id"], 2)
+        for live in (first, second, self.post("/finish-time-attack", first)):
+            self.assertNotIn("term_indices", live)
+            self.assertNotIn("feedback", live)
+            self.assertEqual(live["q_groupings"], [])
+
+        wrong = {**submission, "question_id": 2, "term_indices": [0, 1]}
+        final = self.post("/check-time-attack", wrong)
+        self.assertFalse(final["is_valid"])
+        self.assertNotIn("term_indices", final)
+        self.assertEqual(final["last_map"]["term_indices"], [0, 1])
+        self.assertEqual(final["last_map"]["feedback"]["kind"], "different_groups")
+        self.assertEqual(final["last_map"]["submitted_answer"], "B + A")
+        self.assertEqual(self.post("/finish-time-attack", first), final)
+        self.assertFalse(TimeAttackResult.objects.exists())
 
     def test_wrong_or_malformed_attack_answer_disqualifies_the_whole_run(self):
         for name, answer in [("Ada", "B"), ("Maya", "A!")]:

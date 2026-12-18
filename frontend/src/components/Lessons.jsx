@@ -2,20 +2,26 @@ import { useState } from 'react'
 import { lessons, checkLesson } from '../lessons'
 import { analyzeGroup } from '../grouping'
 import { coverage, firstIncomplete } from '../learning'
-import { useGroups } from '../useGroups'
+import { useHintedGroups } from '../useHintedGroups'
 import { useGroupInspection } from '../useGroupInspection'
 import Board, { GroupList, Terms } from './Board'
 import Icon from './Icon'
+import HintSteps from './HintSteps'
 
 function Exercise({ lesson, onComplete, advance, isLast }) {
-  const { board, rule, explanation, hint, solution } = lesson
+  const { board, rule, explanation, solution } = lesson
   const [verdict, setVerdict] = useState(null)
   const [example, setExample] = useState(false)
-  const [showHint, setShowHint] = useState(false)
-  const editor = useGroups(board, () => setVerdict(null))
+  const { editor, hints } = useHintedGroups(board, () => setVerdict(null), { lesson })
   const solved = verdict?.correct
-  const groups = example ? solution.map(ids => analyzeGroup(board, ids)) : editor.groups
+  const drawing = !example && !solved
+  // A correct reverse drawing can be made in any order. Keep the prompt's
+  // term order and colors when showing the worked or completed expression.
+  const groups = example || (board.reverse && solved)
+    ? solution.map(ids => analyzeGroup(board, ids))
+    : editor.groups
   const review = useGroupInspection(groups)
+  const showExample = <button className="quiet" onClick={() => setExample(true)}>Show example</button>
 
   function check() {
     const result = checkLesson(lesson, editor.groups)
@@ -24,9 +30,10 @@ function Exercise({ lesson, onComplete, advance, isLast }) {
   }
 
   return (
-    <div className="workspace">
-      <Board board={board} editor={editor} drawing={!example && !solved} review={review}
-        missing={!example && verdict ? coverage(board, groups) : []}/>
+    <div className="workspace lesson">
+      <Board board={board} editor={editor} drawing={drawing} review={review}
+        hintCells={drawing ? hints.description?.cells : []}
+        missing={drawing && verdict && !board.reverse ? coverage(board, groups) : []}/>
       <section className="panel tools stack">
         <h2>{solved ? 'Lesson complete' : example ? 'Worked example' : 'How it works'}</h2>
         {example || solved ? (
@@ -49,13 +56,7 @@ function Exercise({ lesson, onComplete, advance, isLast }) {
             {verdict && <p role="status" className="note warning">{verdict.message}</p>}
             <button disabled={!groups.length || editor.pending}
               className="primary wide" onClick={check}>Check groups <Icon name="check"/></button>
-            <div className="row between">
-              <button className="text-button" aria-expanded={showHint} onClick={() => setShowHint(!showHint)}>
-                <Icon name="hint"/> {showHint ? 'Hide hint' : 'Show hint'}
-              </button>
-              <button className="quiet" onClick={() => setExample(true)}>Show example</button>
-            </div>
-            {showHint && <p className="note">{hint}</p>}
+            <HintSteps hints={hints}>{showExample}</HintSteps>
           </>
         )}
       </section>

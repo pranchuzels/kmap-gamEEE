@@ -222,9 +222,8 @@ def _profile(difficulty):
         size = random.choices([2, 3], [40, 60])[0]
         return size, random.randint(1, 2 if size == 2 else 4), 0.7, random.randint(0, 1)
     if difficulty == 2:
-        size = random.choices([4, 5], [70, 30])[0]
         groups = random.choices([2, 3, 4, 5], [10, 35, 35, 20])[0]
-        return size, groups, 0.65, random.randint(0, 4)
+        return 4, groups, 0.65, random.randint(0, 4)
     if difficulty == 3:
         size = random.choices([5, 6], [60, 40])[0]
         groups = random.choices([3, 4, 5, 6], [20, 30, 35, 15])[0]
@@ -236,14 +235,18 @@ def _profile(difficulty):
     return size, random.randint(1, 2 ** (size - 1)), 0.5, random.randint(0, 2 ** (size - 2))
 
 
-def randomizeQuestion(difficulty, num_dc_override=None):
-    """Generate a nonconstant map with the same solution overlays as tutorial mode."""
+def randomizeQuestion(difficulty, num_dc_override=None, form_override=None):
+    """Generate a nonconstant map. Force 'min' or 'max' to bypass the level's form mix."""
     size, target, sop_probability, dc_count = _profile(difficulty)
     if num_dc_override is not None:
         if type(num_dc_override) is not int or num_dc_override < 0:
             raise ValueError("The don't-care count must be a nonnegative integer.")
         dc_count = min(num_dc_override, 2**size - 2)
-    form = "min" if random.random() < sop_probability else "max"
+    if form_override is None:
+        form = "min" if random.random() < sop_probability else "max"
+    else:
+        _validate_form(form_override)
+        form = form_override
 
     # Overlaps and Xs can merge seed groups. Compare the *solved* count to
     # the target and bound retries for boards where the target is impossible.

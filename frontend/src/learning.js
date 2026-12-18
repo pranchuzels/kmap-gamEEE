@@ -1,5 +1,6 @@
 import { cellNumber } from './game.js'
 import { analyzeGroup } from './grouping.js'
+import { lessons } from './lessons.js'
 
 export function solutionGroups(board, pieces) {
   const groups = []
@@ -21,18 +22,24 @@ export function coverage(board, groups) {
 }
 
 export function completedLessons(count) {
+  const done = new Set()
   try {
-    const list = JSON.parse(localStorage.getItem('kmap.lessons.v1'))
-    if (Array.isArray(list)) return new Set(list.filter(i => Number.isInteger(i) && i >= 0 && i < count))
+    const ids = JSON.parse(localStorage.getItem('kmap.lessons.v1'))
+    if (Array.isArray(ids)) {
+      lessons.forEach(({ progressId }, index) => {
+        if (index < count && ids.includes(progressId)) done.add(index)
+      })
+    }
   } catch {
     // The in-memory set still works when storage is unavailable.
   }
-  return new Set()
+  return done
 }
 
 export function saveLessons(done) {
   try {
-    localStorage.setItem('kmap.lessons.v1', JSON.stringify([...done]))
+    const ids = lessons.filter((_, index) => done.has(index)).map(lesson => lesson.progressId)
+    localStorage.setItem('kmap.lessons.v1', JSON.stringify(ids))
   } catch {
     // Storage is optional.
   }

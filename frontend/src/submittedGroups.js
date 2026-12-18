@@ -11,7 +11,7 @@ function compact(text) {
 
 // Keep the original spelling for the labels. A bare POS sum is one factor,
 // while adjacent literals in a product are separate factors.
-function labels(answer, form) {
+export function expressionLabels(answer, form) {
   if (answer === '0' || answer === '1') return [answer]
   if (form === 'min') return answer.split('+').map(term => term.trim())
   if (!answer.includes('(') && answer.includes('+')) return [answer]
@@ -20,20 +20,23 @@ function labels(answer, form) {
 }
 
 export function submittedGroups(board) {
-  const { q_num_var: size, submitted_answer: text, feedback } = board ?? {}
+  const { submitted_answer: text, feedback } = board ?? {}
+  if (!['wrong_values', 'nonminimal', 'wrong_form', 'different_groups'].includes(feedback?.kind)) return []
+  return expressionGroups(board.q_num_var, submittedForm(board), text, feedback.terms)
+}
+
+export function expressionGroups(size, form, text, normalizedTerms) {
   const order = bitOrder[size]
-  if (!Number.isInteger(size) || !order || !['min', 'max'].includes(board.q_form) ||
-      !['wrong_values', 'nonminimal', 'wrong_form'].includes(feedback?.kind) ||
+  if (!Number.isInteger(size) || !order || !['min', 'max'].includes(form) ||
       typeof text !== 'string' || !text.trim() || text.length > 2048) return []
 
-  const form = submittedForm(board)
   const target = form === 'min' ? 1 : 0
   const allCells = Array.from({ length: 2 ** size }, (_, i) => i)
   const groups = []
-  for (const [i, term] of labels(text.trim(), form).entries()) {
+  for (const [i, term] of expressionLabels(text.trim(), form).entries()) {
     // Feedback supplies normalized terms in order, except for constants and
     // wrong-form answers. Include forbidden cells so the mistake stays visible.
-    const source = compact(feedback.terms?.[i] ?? term)
+    const source = compact(normalizedTerms?.[i] ?? term)
     const literals = source.match(/[A-F]'?/g) ?? []
     if (source !== '0' && source !== '1' && (!literals.length ||
         literals.join(form === 'min' ? '' : '+') !== source.replace(/^\((.*)\)$/, '$1'))) return []

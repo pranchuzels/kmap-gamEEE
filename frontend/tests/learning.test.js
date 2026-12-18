@@ -55,6 +55,33 @@ test('progress survives reload and resumes the first unfinished lesson, then ret
   assert.equal(firstIncomplete(completedLessons(3), 3), 0)
 })
 
+test('existing lesson IDs still identify the right exercises after moving reverse to seventh', t => {
+  const key = 'kmap.lessons.v1'
+  const store = new Map([[key, '[0,1,2,3,4,5,6,7]']])
+  useStorage(t, { getItem: key => store.get(key) ?? null, setItem: (key, value) => store.set(key, value) })
+  const done = completedLessons(lessons.length)
+  assert.deepEqual(done, new Set([0, 1, 2, 3, 4, 5, 7, 8]))
+  assert.equal(firstIncomplete(done, lessons.length), 6)
+  done.add(6)
+  saveLessons(done)
+  assert.deepEqual(new Set(JSON.parse(store.get(key))), new Set([0, 1, 2, 3, 4, 5, 6, 7, 8]))
+  assert.equal(firstIncomplete(completedLessons(lessons.length), lessons.length), 9)
+  assert.deepEqual(completedLessons(lessons.length), done)
+})
+
+test('out-of-order progress survives saving with the original storage IDs', t => {
+  let saved = '[8,9]'
+  useStorage(t, { getItem: () => saved, setItem: (_, value) => { saved = value } })
+  assert.deepEqual(completedLessons(lessons.length), new Set([6, 9]))
+  for (const [position, id] of [[6, 8], [7, 6], [8, 7], [9, 9]]) {
+    saveLessons(new Set([position]))
+    assert.deepEqual(JSON.parse(saved), [id])
+    assert.deepEqual(completedLessons(lessons.length), new Set([position]))
+  }
+  saved = '[0,1,2,3,4,5,6,7,8,9]'
+  assert.equal(completedLessons(lessons.length).size, 10)
+})
+
 test('progress discards duplicates, invalid indices, malformed JSON and unexpected values', t => {
   let saved = '[0,0,"1",null,-1,1.5,true,2,3]'
   useStorage(t, { getItem: () => saved })

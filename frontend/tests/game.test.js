@@ -41,6 +41,12 @@ test('practice accepts the signed next question with X cells disabled', () => {
   assert.throws(() => readQuestion({ ...next, q_terms: null }, 'practice'))
 })
 
+test('reverse questions require a prompt and accept a blank map', () => {
+  const reverse = { ...question, reverse: true, expression: "A'B", q_terms: [], practice_token: 'signed' }
+  assert.deepEqual(readQuestion(reverse, 'practice'), reverse)
+  assert.throws(() => readQuestion({ ...reverse, expression: ' ' }, 'practice'), /Incomplete map/)
+})
+
 test('only practice can start without a username', () => {
   const anonymous = { ...question, practice_token: 'signed' }
   delete anonymous.username

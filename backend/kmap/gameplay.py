@@ -8,38 +8,65 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import APIException, NotFound, ValidationError
 
-from . import feedback, kmap_solver
+from . import drills, feedback, kmap_solver
 from .models import DailyAttempt, DailyChallenge, DailyChallengeResult, TimeAttackResult, TimeAttackRun
+from .reverse import grade_groups, restore_board
 
 TIME_LIMITS = {1: 60, 2: 180, 3: 300}
 PRACTICE_SALT = "kmap.practice.v1"
+FORMS = ("min", "max")
 
 
 class Conflict(APIException):
     status_code = 409
 
 
-def question(level, allow_dont_cares=True):
+def question(level, allow_dont_cares=True, *, forms=FORMS, reverse=False):
+    options = {"form_override": forms[0]} if len(forms) == 1 else {}
     size, form, terms, xs, groups = kmap_solver.randomizeQuestion(
-        difficulty=level, num_dc_override=None if allow_dont_cares else 0
+        difficulty=level, num_dc_override=None if allow_dont_cares else 0, **options
     )
-    return {
+    board = {
         "q_num_var": size, "q_form": form, "q_terms": terms,
         "q_dont_cares": xs, "q_groupings": groups,
     }
+    if reverse:
+        solution = kmap_solver.tutorial_solve(size, terms, xs, form)
+        board.update(reverse=True, expression=solution["expression"], q_groupings=solution["groupings"])
+    return board
+
+
+def prompt(board, *, ranked=False):
+    """Expose only the question fields allowed during play."""
+    reverse = board.get("reverse", False)
+    visible = {
+        "reverse": reverse, "q_num_var": board["q_num_var"], "q_form": board["q_form"],
+        "q_dont_cares": board["q_dont_cares"], "q_terms": [] if reverse else board["q_terms"],
+        "q_groupings": [] if ranked or reverse else board["q_groupings"],
+    }
+    if reverse:
+        visible["expression"] = board["expression"]
+    return visible
 
 
 def grade(board, answer):
+    if not isinstance(answer, str):
+        raise ValidationError({"error": "This question requires an expression."})
     return kmap_solver.minimizeAndCheck(
         board["q_num_var"], board["q_terms"], board["q_dont_cares"], board["q_form"], answer
     )
 
 
-def practice(username, difficulty, allow_dont_cares, score=0):
+def practice(username, difficulty, allow_dont_cares, score=0, *, forms=FORMS, reverse=False, mode="practice"):
     level = difficulty if difficulty != 5 else 1 + (score >= 5) + (score >= 10)
+    if mode in drills.MODES:
+        visible = drills.public(drills.generate(level, mode, allow_dont_cares, forms))
+    else:
+        visible = prompt(question(level, allow_dont_cares, forms=forms, reverse=reverse))
     state = {
         "score": score, "difficulty": difficulty,
-        "allow_dont_cares": allow_dont_cares, **question(level, allow_dont_cares),
+        "allow_dont_cares": allow_dont_cares, "forms": list(forms),
+        **visible,
     }
     if username:
         state["username"] = username
@@ -48,26 +75,62 @@ def practice(username, difficulty, allow_dont_cares, score=0):
     return state
 
 
-def check_practice(token, answer):
+def _practice_state(token):
+    if not isinstance(token, str) or not token.isascii() or len(token) > 16384:
+        raise ValidationError({"error": "A practice question is required."})
     try:
-        state = signing.loads(token, salt=PRACTICE_SALT)
+        return signing.loads(token, salt=PRACTICE_SALT)
     except signing.BadSignature:
         raise ValidationError({"error": "Invalid practice question. Start a new game."})
-    result, answers = grade(state, answer)
-    explanation, submitted_groups = feedback.explain(state, answer, result, answers)
-    response = {"result": result, "answers": [], "feedback": explanation}
-    if result < 0:
-        response["error"] = explanation["message"]
-    if result == 0:
+
+
+def _next_practice(state, score):
+    return practice(
+        state.get("username"), state["difficulty"], state["allow_dont_cares"], score,
+        forms=state.get("forms", FORMS), reverse=state.get("reverse", False),
+        mode=state.get("mode", "practice"),
+    )
+
+
+def _map_key(state):
+    # Reverse prompts hide the target cells. For other modes, reshuffling
+    # the terms of the same map would make a poor replacement question.
+    target = state["expression"] if state.get("reverse") else frozenset(state["q_terms"])
+    return state["q_num_var"], state["q_form"], target, frozenset(state["q_dont_cares"])
+
+
+def regenerate_practice(token):
+    state = _practice_state(token)
+    current = _map_key(state)
+    for _ in range(8):
+        replacement = _next_practice(state, state["score"])
+        if _map_key(replacement) != current:
+            return replacement
+    raise Conflict({"error": "Could not generate a different question. Please try again."})
+
+
+def check_practice(token, answer, *, term_indices=None, map_terms=drills.NO_MAP):
+    state = _practice_state(token)
+    reverse = state.get("reverse", False)
+    if reverse:
+        if map_terms is not drills.NO_MAP:
+            raise ValidationError({"error": "Reverse K-map requires groups only."})
+        # Signed practice tokens are readable. Recover the key from the trusted
+        # expression and Xs instead of sending the solution in the token.
+        board = restore_board(state)
+        response = grade_groups(board, answer, term_indices=term_indices)
+        response.update(
+            answers=[board["expression"]], q_terms=board["q_terms"], q_groupings=board["q_groupings"]
+        )
+    else:
+        response = drills.grade(state, answer, map_terms=map_terms)
+        if response["result"] < 0:
+            return response
+    if response["result"] == 0:
         # Keep this exact question, even if a progressive streak just ended.
         response["retry_token"] = signing.dumps({**state, "score": 0}, salt=PRACTICE_SALT)
-    if result in (0, 1):
-        score = state["score"] + 1 if result == 1 else 0
-        response.update(
-            answers=answers,
-            q_groupings=submitted_groups if result == 1 else state["q_groupings"],
-            next_user=practice(state.get("username"), state["difficulty"], state["allow_dont_cares"], score),
-        )
+    score = state["score"] + 1 if response["result"] == 1 else 0
+    response["next_user"] = _next_practice(state, score)
     return response
 
 
@@ -207,12 +270,6 @@ def daily_summary(username, limit=None):
     return summary
 
 
-def attack_question(difficulty):
-    board = question(difficulty)
-    board["q_groupings"] = []
-    return board
-
-
 def active_attack(run):
     now = timezone.now()
     return {
@@ -221,12 +278,12 @@ def active_attack(run):
         "questions_solved": run.questions_solved, "game_over": False,
         "server_time": now, "expires_at": run.expires_at,
         "time_remaining": max(0, ceil((run.expires_at - now).total_seconds())),
-        **run.question,
+        **prompt(run.question, ranked=True),
     }
 
 
-def start_attack(username, difficulty):
-    board = attack_question(difficulty)
+def start_attack(username, difficulty, *, reverse=False):
+    board = question(difficulty, reverse=reverse)
     run = TimeAttackRun.objects.create(
         username=username, difficulty=difficulty, question=board,
         expires_at=timezone.now() + timedelta(seconds=TIME_LIMITS[difficulty]),
@@ -235,25 +292,28 @@ def start_attack(username, difficulty):
 
 
 def close_attack(run, now):
+    board = run.question or {}
+    reverse = board.get("reverse", False)
     if not run.finished_at:
         # Turn the last issued question into a review only once the run ends.
         # A retry or a resumed timeout must return the same map and colors.
-        board = run.question
-        solution = kmap_solver.tutorial_solve(
-            board["q_num_var"], board["q_terms"], board["q_dont_cares"], board["q_form"]
-        )
-        board.update(q_groupings=solution["groupings"], expression=solution["expression"])
+        if not reverse:
+            solution = kmap_solver.tutorial_solve(
+                board["q_num_var"], board["q_terms"], board["q_dont_cares"], board["q_form"]
+            )
+            board.update(q_groupings=solution["groupings"], expression=solution["expression"])
         if not run.failed and run.questions_solved:
             run.result = TimeAttackResult.objects.create(
-                username=run.username, difficulty=run.difficulty, questions_solved=run.questions_solved
+                username=run.username, difficulty=run.difficulty, reverse=reverse,
+                questions_solved=run.questions_solved,
             )
         run.finished_at = now
         run.save()
 
-    rows = TimeAttackResult.objects.filter(difficulty=run.difficulty)
+    rows = TimeAttackResult.objects.filter(difficulty=run.difficulty, reverse=reverse)
     rank = rows.filter(questions_solved__gt=run.questions_solved).count() + 1 if run.result_id else None
     return {
-        "game_over": True, "is_valid": not run.failed,
+        "game_over": True, "is_valid": not run.failed, "reverse": reverse,
         "username": run.username, "difficulty": run.difficulty,
         "questions_solved": run.questions_solved, "rank": rank,
         "last_map": run.question or None,  # Older completed runs discarded their question.
@@ -262,7 +322,7 @@ def close_attack(run, now):
 
 
 @transaction.atomic
-def update_attack(session_id, question_id=None, answer=None):
+def update_attack(session_id, question_id=None, answer=None, *, term_indices=None):
     """Serialize checking, expiration and repeated finish requests on the same run."""
     try:
         run = TimeAttackRun.objects.select_for_update().get(pk=session_id)
@@ -275,16 +335,26 @@ def update_attack(session_id, question_id=None, answer=None):
         # Early finish or a retry for an already graded question. Resync the client.
         return active_attack(run)
 
-    result, answers = grade(run.question, answer)
+    reverse = run.question.get("reverse", False)
+    if reverse:
+        submission = grade_groups(run.question, answer, term_indices=term_indices)
+        result = submission["result"]
+        answer = submission["submitted_answer"]
+        explanation = submission["feedback"]
+    else:
+        result, answers = grade(run.question, answer)
+        if result != 1:
+            explanation, _ = feedback.explain(run.question, answer, result, answers)
     if result != 1:
         # Save only the submission that ended the run. A later finish request
         # can recover the same feedback without grading a retry or a late answer.
-        explanation, _ = feedback.explain(run.question, answer, result, answers)
         run.question.update(submitted_answer=answer, feedback=explanation)
+        if reverse and term_indices is not None:
+            run.question["term_indices"] = term_indices
         run.failed = True
         return close_attack(run, now)
     run.questions_solved += 1
-    next_question = attack_question(run.difficulty)
+    next_question = question(run.difficulty, reverse=reverse)
     # Count a timely submission, but don't review a map the player never saw.
     now = timezone.now()
     if now >= run.expires_at:

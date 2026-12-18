@@ -2,7 +2,15 @@ import { cellNumber } from './game.js'
 
 // A cell number stores layer bits first, followed by row and column bits.
 export const bitOrder = { 2: 'BA', 3: 'CAB', 4: 'CDAB', 5: 'ADEBC', 6: 'BAEFCD' }
+export const groupColor = index => `var(--group-${index % 8})`
 const ascending = (a, b) => a - b
+
+export function mapAxes(size) {
+  const order = bitOrder[size]
+  const columns = order.slice(size === 2 ? -1 : -2)
+  const layers = order.slice(0, Math.max(0, size - 4))
+  return { layers, rows: order.slice(layers.length, -columns.length), columns }
+}
 
 function invalid(message) {
   return { valid: false, message }

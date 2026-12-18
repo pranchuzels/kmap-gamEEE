@@ -202,6 +202,16 @@ input::placeholder { color: var(--muted); opacity: .85; }
 }
 .segments button:hover { color: var(--ink); }
 .segments + small { margin-top: 8px; }
+.mode-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mode-picker::before {
+  content: "";
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 1px;
+  margin: 1px 6px;
+  background: var(--line);
+}
+.mode-picker button { padding-inline: 4px; gap: 6px; }
 .launch {
   display: grid;
   grid-template-columns: 1.16fr 1fr;
@@ -226,7 +236,7 @@ input::placeholder { color: var(--muted); opacity: .85; }
   font-size: 15px;
   max-width: 42ch;
 }
-.launcher .field, .launcher legend {
+.launcher .field, .launcher legend, .form-heading > span {
   color: var(--accent);
   text-transform: uppercase;
   letter-spacing: .035em;
@@ -235,6 +245,9 @@ input::placeholder { color: var(--muted); opacity: .85; }
 .launcher .segments, .preview-demo { border: 1px solid light-dark(var(--line), #00b8db40); }
 .launcher[data-mode="attack"] { --mode-color: light-dark(#6030ab, #d8c4ff); }
 .launcher[data-mode="daily"] { --mode-color: light-dark(#ac1c53, #ffabc7); }
+.launcher[data-mode="survival"] { --mode-color: light-dark(#b32735, #ff9a9d); }
+.launcher[data-mode="optimize"] { --mode-color: light-dark(#2459ab, #92c6ff); }
+.launcher[data-mode="error"] { --mode-color: light-dark(#934806, #ffbf70); }
 .launcher .segments button[aria-pressed="true"] {
   color: var(--mode-color);
   background: color-mix(in srgb, var(--mode-color) 13%, var(--surface));
@@ -248,15 +261,36 @@ input::placeholder { color: var(--muted); opacity: .85; }
 .launcher > .note { margin-top: 16px; }
 .launcher > .primary { margin-top: auto; }
 .launcher > .error { margin-bottom: 16px; }
-.launch-options { gap: 18px; margin: 22px 0; }
-/* Match the ranked name field so the preview stays still in the stacked layout. */
-.practice-note { display: flex; align-items: center; min-height: 77px; padding-block: 7px; }
+.launch-options { gap: 16px; margin: 18px 0; }
+/* The form choices and the ranked username field share the same space. */
+.form-heading { margin-bottom: 8px; font-size: 14px; font-weight: 600; }
+.form-heading small { font-weight: 400; font-size: 13px; }
+.form-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 12px;
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.form-options label:has(:checked) { background: var(--surface-raised); }
+.form-options label:hover { border-color: var(--accent); }
+.form-options input { flex: none; width: 17px; height: 17px; accent-color: var(--primary); cursor: pointer; }
 /* All modes size the same track, including when the lesson panel stacks below the form. */
-.mode-settings { display: grid; }
+.mode-settings { display: grid; row-gap: 9px; }
 .mode-settings > * { grid-area: 1 / 1; min-width: 0; }
 .mode-settings > [inert] { visibility: hidden; }
-.mode-content { display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
-.daily-note { justify-content: center; padding: 22px; }
+.mode-content { display: flex; flex-direction: column; gap: 14px; }
+.mode-content .note { flex: 1; display: flex; align-items: center; }
+.mode-settings > .reverse-switch, .mode-settings > .drill-summary { grid-row: 2; }
+.drill-summary { color: var(--ink); display: flex; align-items: center; padding: 10px 12px; }
+.reverse-switch small { font-weight: 400; }
+.mode-settings > .daily-note { grid-row: 1 / 3; justify-content: center; padding: 22px; }
 .daily-note h3 { color: var(--mode-color); }
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .attack-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -298,6 +332,7 @@ input::placeholder { color: var(--muted); opacity: .85; }
 }
 .x-key { padding: 1px 6px; font: bold 13px monospace; border-radius: 5px; margin-left: 4px; }
 .switch-row input {
+  flex: none;
   appearance: none;
   background: var(--muted);
   border-radius: 16px;
@@ -333,12 +368,12 @@ input::placeholder { color: var(--muted); opacity: .85; }
 .preview-expression, .preview-expression .row { gap: 6px; }
 .preview-expression { font-size: 16px; font-weight: 600; justify-content: center; flex-wrap: wrap; }
 .preview-demo .preview-expression button { padding: 5px 8px; }
-.learning-links { display: grid; gap: 10px; }
+.learning-links { display: grid; gap: 8px; }
 .learning-link {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 12px;
-  padding: 11px 14px;
+  padding: 9px 14px;
   text-align: left;
   font-size: 14px;
   line-height: 1.35;
@@ -362,19 +397,32 @@ input::placeholder { color: var(--muted); opacity: .85; }
 }
 .learning-title small { color: var(--accent); font-size: 12px; font-weight: 600; }
 
-/* Original slate and cyan menu, with the selected difficulty's colors on the launch button. */
+/* Practice uses the same difficulty colors in both themes. */
+.launcher { --choice: #047da8, #155dfc; }
+.launcher[data-difficulty="easy"] { --choice: #047857, #15803d; }
+.launcher[data-difficulty="hard"] { --choice: #b45309, #c2410c; }
+.launcher[data-difficulty="progressive"] { --choice: #9333ea, #be185d; }
+.launcher:is([data-mode="practice"], [data-mode="optimize"], [data-mode="error"]), :root[data-theme="dark"] .launcher {
+  .option[aria-pressed="true"], > .primary {
+    background: linear-gradient(110deg, var(--choice));
+    border-color: #ffffff36;
+    color: white;
+    box-shadow: 0 4px 12px light-dark(#17354012, #02061733);
+  }
+  .option[aria-pressed="true"] small { color: white; }
+  .option[aria-pressed="true"] i { background: #ffffff30; color: white; }
+}
+:root[data-theme="light"] .launcher > .primary:enabled:hover { filter: brightness(.93); }
+
 :root[data-theme="dark"] {
   .site-header { background: #0f172bba; border-color: #00b8db40; }
   .panel {
     border-color: #00b8db4d;
     background: linear-gradient(to bottom right, #1d293df2, #0f172bf2, #1d293df2);
   }
-  .launcher { --choice: #047da8, #155dfc; }
-  .launcher[data-difficulty="easy"] { --choice: #047857, #15803d; }
-  .launcher[data-difficulty="hard"] { --choice: #b45309, #c2410c; }
-  .launcher[data-difficulty="progressive"] { --choice: #9333ea, #be185d; }
   .launcher[data-mode="attack"] { --choice: #7c3aed, #5634c6; }
   .launcher[data-mode="daily"] { --choice: #be123c, #be185d; }
+  .launcher[data-mode="survival"] { --choice: #b91c1c, #be185d; }
   .launcher input:not([type="checkbox"]) { background: #0c1c35; }
   .launcher .segments { background: #0e182c99; }
   .launcher .switch-row {
@@ -384,14 +432,6 @@ input::placeholder { color: var(--muted); opacity: .85; }
   .launcher .switch-row input:checked { background: #0085a6; }
   .launcher .switch-row input::before { background: white; }
   .launcher .option { background: #1d293d8c; }
-  .launcher .option[aria-pressed="true"], .launcher > .primary {
-    background: linear-gradient(110deg, var(--choice));
-    border-color: #ffffff36;
-    color: white;
-    box-shadow: 0 4px 12px #02061733;
-  }
-  .launcher .option[aria-pressed="true"] small { color: white; }
-  .launcher .option[aria-pressed="true"] i { background: #ffffff30; color: white; }
   .launcher > .primary:enabled:hover { filter: brightness(1.13); }
 }
 
@@ -497,11 +537,13 @@ td:last-child, th:last-child { text-align: right; white-space: nowrap; }
   main:has(.launch) { padding-block: 18px; }
   .launcher, .preview { padding: 22px 26px; }
   .launcher h1 { font-size: 30px; }
-  .launch-options { gap: 14px; margin-block: 16px; }
-  .mode-content { gap: 14px; }
+  .launch-options { gap: 11px; margin-block: 12px; }
+  .mode-content { gap: 10px; }
+  .mode-picker button { padding-block: 7px; min-height: 35px; }
   .launcher .option { padding-block: 10px; }
   .preview-demo { gap: 10px; padding-block: 10px; }
-  .preview-demo .km-board { max-width: 285px; }
+  .preview-demo .km-board { max-width: 270px; }
+  .learning-link { padding-block: 7px; }
 }
 @media (max-width: 1000px) {
   .launch, .workspace { gap: 16px; }
@@ -514,7 +556,6 @@ td:last-child, th:last-child { text-align: right; white-space: nowrap; }
   .launch, .workspace { grid-template-columns: minmax(0, 1fr); }
   .launch { max-width: 530px; }
   .home-link, .activity-head, .workspace { max-width: 685px; margin-inline: auto; }
-  .launch-options { margin-block: 20px; gap: 18px; }
   .activity-head { margin-bottom: 20px; }
   .tools { gap: 16px; }
 }
@@ -532,6 +573,8 @@ td:last-child, th:last-child { text-align: right; white-space: nowrap; }
   .panel { border-radius: 15px; }
   .segments button { font-size: 13px; padding-inline: 5px; gap: 4px; }
   .launch-options .segments svg { display: none; }
+  .form-options label { gap: 6px; padding-inline: 7px; }
+  .form-options small { font-size: 12px; }
   .option { padding: 10px; gap: 3px; }
   .option small { font-size: 12px; }
   .attack-options { gap: 6px; }
@@ -560,6 +603,9 @@ td:last-child, th:last-child { text-align: right; white-space: nowrap; }
   .activity-head { flex-direction: column; align-items: start; }
 }
 @media (max-width: 360px) {
+  .mode-picker button { font-size: 12px; padding-inline: 1px; }
+  .form-options label { padding-inline: 4px; gap: 4px; }
+  .form-options small { font-size: 11px; }
   .site-inner { gap: 4px; }
   .brand { font-size: 14px; gap: 5px; white-space: normal; }
   .brand svg { width: 25px; height: 25px; }

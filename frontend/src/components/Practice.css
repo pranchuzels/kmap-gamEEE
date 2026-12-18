@@ -1,0 +1,34 @@
+.practice-actions { flex-wrap: wrap; }
+.reverse-prompt p.formula {
+  font-size: 20px;
+  color: var(--accent);
+  font-weight: 650;
+  line-height: 1.4;
+}
+.reverse-prompt .term-list { margin-top: 10px; gap: 10px; }
+.reverse-prompt .term-list + p { margin-top: 10px; }
+.reverse-prompt .term { position: relative; }
+.reverse-prompt .term button { color: inherit; padding-inline: 12px; }
+.reverse-prompt .term button:disabled { opacity: 1; }
+.reverse-prompt .term svg {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  padding: 1px;
+  background: var(--color);
+  border-radius: 4px;
+  color: var(--surface);
+}
+.group-label { font-size: 14px; }
+.edit-drawing { align-self: flex-start; }
+.hint-panel {
+  border-block: 1px solid var(--line);
+  padding-block: 8px;
+}
+.hint-panel .text-button, .hint-panel strong { color: var(--warning); }
+.hint-panel .note {
+  margin-block: 6px;
+  background: color-mix(in srgb, var(--warning) 9%, var(--surface));
+}
+.hint-panel small { margin-top: 6px; }
+.hint-panel .row { flex-wrap: wrap; gap: 4px; }

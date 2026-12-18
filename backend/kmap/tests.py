@@ -97,7 +97,7 @@ class QuestionTests(unittest.TestCase):
         original = random.getstate()
         self.addCleanup(random.setstate, original)
         random.seed(42)
-        for level, sizes in [(1, (2, 3)), (2, (4, 5)), (3, (5, 6))]:
+        for level, sizes in [(1, (2, 3)), (2, (4,)), (3, (5, 6))]:
             for override in [None, 0, 1]:
                 for _ in range(24):
                     board = solver.randomizeQuestion(level, override)
@@ -115,3 +115,14 @@ class QuestionTests(unittest.TestCase):
                     result, answers = solver.minimizeAndCheck(n, terms, xs, form, solution["expression"])
                     self.assertEqual(result, 1)
                     self.assertEqual(answers[0], solution["expression"])
+
+    def test_medium_fallback_keeps_four_variables(self):
+        # With 14 Xs, only one required cell remains. Medium's target of at
+        # least two groups is impossible, so the generator uses its best try.
+        self.addCleanup(random.setstate, random.getstate())
+        random.seed(24)
+        for form in ("min", "max"):
+            n, actual_form, terms, xs, _ = solver.randomizeQuestion(
+                2, num_dc_override=14, form_override=form
+            )
+            self.assertEqual((n, actual_form, len(terms), len(xs)), (4, form, 1, 14))

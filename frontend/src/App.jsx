@@ -3,8 +3,10 @@ import './App.css'
 import Register from './components/register'
 import AnswerCard from './components/AnswerCard'
 import TimeAttackCard from './components/TimeAttackCard'
+import Survival from './components/Survival'
 import Lessons from './components/Lessons'
 import TutorialPanel from './components/TutorialPanel'
+import Visualizer from './components/Visualizer'
 import About from './components/About'
 import Icon from './components/Icon'
 import { lessons } from './lessons'
@@ -13,7 +15,9 @@ import { completedLessons, saveLessons } from './learning'
 function App() {
   const [section, setSection] = useState('play')
   const [game, setGame] = useState(null)
-  const [options, setOptions] = useState({ name: '', difficulty: 'medium', mode: 'practice', allowX: true })
+  const [options, setOptions] = useState({
+    name: '', difficulty: 'medium', mode: 'practice', allowX: true, forms: ['min', 'max'], reverse: false,
+  })
   const [loading, setLoading] = useState(false)
   const [theme, setTheme] = useState(document.documentElement.dataset.theme)
   const [done, setDone] = useState(() => completedLessons(lessons.length))
@@ -32,8 +36,8 @@ function App() {
 
   function navigate(next) {
     if (loading) return
-    const ranked = game?.is_time_attack || game?.difficulty === 4
-    if (ranked && !game.game_over && !game.completed &&
+    const ranked = game?.is_time_attack || game?.is_survival || game?.difficulty === 4
+    if (ranked && !game.game_over && !game.completed && !game.reviewing &&
         !window.confirm('Leave this challenge? The clock keeps running while you are away.')) return
     setGame(null)
     setSection(next)
@@ -76,7 +80,7 @@ function App() {
         </div>
       </header>
       <main>
-        {(section === 'learn' || section === 'sandbox') && (
+        {['learn', 'sandbox', 'visualizer'].includes(section) && (
           <div className="home-link">
             <button className="secondary compact" onClick={home}>
               <Icon name="back" size={17}/> Back to Home
@@ -86,8 +90,10 @@ function App() {
         {section === 'about' ? <About onBack={home} /> :
           section === 'learn' ? <Lessons done={done} complete={complete} home={home} /> :
           section === 'sandbox' ? <TutorialPanel /> :
+          section === 'visualizer' ? <Visualizer theme={theme}/> :
           !game ? <Register {...controls} options={options} setOptions={setOptions}
             navigate={navigate} done={done} /> :
+          game.is_survival ? <Survival {...controls} /> :
           game.is_time_attack ? <TimeAttackCard {...controls} /> :
           <AnswerCard {...controls} />}
       </main>

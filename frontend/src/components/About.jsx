@@ -40,6 +40,15 @@ export default function About({ onBack }) {
               </dd>
             </div>
             <div>
+              <dt>By late 2026</dt>
+              <dd>
+                <strong>Adelson</strong> overhauled the interface and added new practice modes,
+                guided lessons, and step-by-step hints. He also built interactive visualizations
+                so students could unwrap a torus into a flat K-map and explore how cells connect
+                across layers.
+              </dd>
+            </div>
+            <div>
               <dt>Today</dt>
               <dd>
                 <strong>Adelson</strong> and <strong>Francois</strong> maintain <span className="game-name">K-Map GamEEE</span>.

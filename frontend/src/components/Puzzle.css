@@ -1,0 +1,34 @@
+.board-panel > .given-expression {
+  display: grid;
+  gap: 10px;
+}
+.given-expression .term-wrap, .given-expression .term { max-width: 100%; min-width: 0; }
+.given-expression .term-list { gap: 10px; }
+.given-expression small { text-wrap: pretty; }
+.error-selection { border-left: 3px solid var(--line); }
+.term-number {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  font: 650 12px system-ui, sans-serif;
+  background: color-mix(in srgb, var(--color) 13%, transparent);
+  border-radius: 50%;
+}
+.term[data-picked] { border-color: var(--color); background: color-mix(in srgb, var(--color) 20%, var(--surface)); }
+.term[data-picked] .term-number { background: var(--color); color: var(--surface); }
+.error-picks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.error-picks button { padding-block: 4px; }
+.drill-comparison { display: flex; flex-direction: column; gap: 6px; }
+.drill-comparison p { margin: 0; }
+.paint-tools {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 16px;
+  flex-wrap: wrap;
+}
+.paint-tools .segments { flex: 1 0 140px; max-width: 220px; }
+.paint-tools .segments button { font-size: 16px; padding-block: 6px; }
+.paint-tools .segments button[aria-pressed="true"] { border-color: var(--accent); }
+.paint-tools .secondary { flex: 1 0 auto; max-width: 220px; }
+.drill-comparison .text-button { align-self: start; }

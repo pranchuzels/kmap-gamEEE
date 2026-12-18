@@ -58,6 +58,7 @@ class TimeAttackResult(models.Model):
     
     username = models.CharField(max_length=50)
     difficulty = models.IntegerField(choices=DIFFICULTY_CHOICES)
+    reverse = models.BooleanField(default=False, db_default=False)
     questions_solved = models.IntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -96,3 +97,30 @@ class TimeAttackRun(models.Model):
     failed = models.BooleanField(default=False)
     finished_at = models.DateTimeField(null=True)
     result = models.OneToOneField(TimeAttackResult, on_delete=models.SET_NULL, null=True)
+
+
+class SurvivalRun(models.Model):
+    """A finished run is its own leaderboard entry. Only the UUID grants access."""
+
+    session_id = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    username = models.CharField(max_length=50)
+    questions_solved = models.PositiveIntegerField(default=0)
+    lives = models.PositiveSmallIntegerField(default=3)
+    question_id = models.PositiveIntegerField(default=0)
+    question = models.JSONField()
+    modes_left = models.JSONField(default=list)
+    expires_at = models.DateTimeField()
+    previous = models.JSONField(null=True)
+
+    @property
+    def difficulty(self):
+        return min(3, 1 + self.questions_solved // 5)
+
+    @property
+    def time_limit(self):
+        return 60 * self.difficulty
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["lives", "-questions_solved", "id"], name="survival_standings"),
+        ]
