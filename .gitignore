@@ -2,6 +2,8 @@
 .vscode/
 
 __pycache__/
+*.pyc
+*.pyo
 
 frontend/.angular/
 frontend/node_modules
@@ -12,7 +14,6 @@ backend/.kmap-data/
 *.sqlite3
 *.sqlite3-*
 *.sqlite3.*
-backend/kmap/__pycache__
 .env
 
 assets/

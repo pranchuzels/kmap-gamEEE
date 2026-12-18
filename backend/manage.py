@@ -6,6 +6,9 @@ import sys
 
 def main():
     """Run administrative tasks."""
+    # The deployment runs Django directly from a bind-mounted Git submodule.
+    # Avoid rewriting bytecode while the server updates that checkout.
+    sys.dont_write_bytecode = True
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'backend.settings')
     try:
         from django.core.management import execute_from_command_line

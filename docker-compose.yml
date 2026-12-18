@@ -28,6 +28,8 @@ services:
       dockerfile: Dockerfile
     volumes:
       - ./backend:/app/server
+      # Keep new scores outside the checkout cleaned by the parent project.
+      - kmap-leaderboards:/app/server/.kmap-data
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.server.rule=PathPrefix(`/kmapgameee/api`)"
@@ -41,6 +43,9 @@ services:
     #   - "8000:8000"
     networks:
       - proxy
+
+volumes:
+  kmap-leaderboards:
 
 networks:
   proxy:

@@ -12,12 +12,21 @@ https://docs.djangoproject.com/en/5.1/ref/settings/
 
 from pathlib import Path
 import os
+import sys
 import dj_database_url
 from django.core.management.utils import get_random_secret_key
 
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# The campus updater first checks out ea6bd9ad. Its tracked Python 3.12
+# cache files must stay identical in Git, even if the running app edits them.
+# Redirect reads before Django imports kmap. Disabling writes alone still
+# allows Python to load the old files.
+sys.dont_write_bytecode = True
+if sys.pycache_prefix is None:
+    sys.pycache_prefix = str(BASE_DIR / ".runtime-pycache")
 
 
 # Quick-start development settings - unsuitable for production

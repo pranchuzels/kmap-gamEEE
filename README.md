@@ -71,11 +71,13 @@ Practice starts without a username. Daily and Time Attack require a leaderboard 
 
 ## Deployment and API changes
 
-The existing Compose setup can receive an in-place submodule update without changing Docker settings or running a manual migration. Once the server loads the new code, Django's `runserver` applies pending migrations before serving requests. The parent repository or its deployment automation still controls when the submodule updates.
+The existing Compose setup supports in-place submodule updates. Once the server loads the new code, Django's `runserver` applies pending migrations before serving requests. The parent repository or its deployment automation controls when the submodule updates.
+
+**Campus submodule compatibility.** The parent deployment checks out `ea6bd9ad` before switching to the release. That revision tracks 12 Python 3.12 cache files that the running backend may rewrite. This branch keeps those exact Git entries so checkout can carry local changes forward. Django redirects bytecode reads and disables writes. Do not regenerate or delete those entries while the parent still uses the old checkout. Once the parent has retired that step and cleared local cache changes, the compatibility files can be removed.
 
 On first startup with default SQLite settings, the app takes a verified snapshot of the server's actual `backend/db.sqlite3`. It keeps the original unchanged, saves a backup at `backend/.kmap-data/before-upgrade.sqlite3`, and runs the game on `backend/.kmap-data/db.sqlite3`. Future starts reuse that working copy. Both new files are ignored by Git. Keep the original tracked file unchanged for servers that have yet to upgrade.
 
-**Preserve the backend directory across deployments.** A fresh clone, a forced reset of the original database before the transfer, or cleanup of ignored files can lose scores. The on-host snapshot only contains the scores at the time of transfer. Keep regular backups of the working database separately. Explicit `KMAP_SQLITE_PATH`, `DATABASE_URL` and `POSTGRES_URL` settings continue to select their own database without importing the original.
+Compose creates the `kmap-leaderboards` volume at `/app/server/.kmap-data` when it creates or recreates the backend. This keeps new scores outside the submodule cleanup. A new volume starts from the bundled snapshot. Before that configuration takes effect, an existing container that only reloads code still uses the host directory, which a cleanup at `ea6bd9ad` can remove. Deleting the volume or changing Compose projects can also reset scores. Explicit `KMAP_SQLITE_PATH`, `DATABASE_URL` and `POSTGRES_URL` settings continue to select their own database without importing the original.
 
 Migration `0006_ranked_sessions` adds two tables and retains the existing leaderboards. Set the same private `SECRET_KEY` on all backend workers. With no configured key, Django uses a temporary key and restarting the process invalidates active practice tokens.
 

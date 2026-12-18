@@ -73,6 +73,24 @@ class DeploymentTests(TestCase):
     def initialize(self, *, success=True):
         self.invoke("-c", INITIALIZE, self.source, self.destination, success=success)
 
+    def test_django_bypasses_tracked_bytecode(self):
+        self.invoke("-c", """
+import sys
+from pathlib import Path
+import django
+
+sys.pycache_prefix = None
+sys.dont_write_bytecode = False
+django.setup()
+from kmap import models
+from kmap import migrations
+
+assert sys.dont_write_bytecode
+for module in (models, migrations):
+    cache = Path(module.__cached__)
+    assert cache.is_relative_to(Path.cwd() / ".runtime-pycache"), cache
+""")
+
     def test_upgrade_and_restart_preserve_both_leaderboards(self):
         self.invoke("manage.py", "migrate", "kmap", "0005", "--noinput", database=self.source)
         with closing(sqlite3.connect(self.source)) as db:
